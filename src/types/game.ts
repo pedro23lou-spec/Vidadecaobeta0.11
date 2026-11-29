@@ -785,4 +785,109 @@ export interface QueuedActionItem {
   createdAt: number;
 }
 
+// ============================================================================
+// FASE 1A: CITY RESIDENTS, PARK STROLL & ICE CREAM VENDOR
+// ============================================================================
 
+export type ResidentGender = 'masculino' | 'feminino';
+
+export type ResidentRole = 'sorveteiro' | 'morador';
+
+export type ResidentLocationStatus =
+  | 'at_cart'
+  | 'strolling_park'
+  | 'working'
+  | 'at_home';
+
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type ResidentHairStyle =
+  | 'short_classic'
+  | 'curly_crop'
+  | 'spiky'
+  | 'long_wave'
+  | 'bob_cut'
+  | 'ponytail';
+
+export type ResidentAccessory = 'none' | 'glasses' | 'cap' | 'bow' | 'mustache';
+
+export interface CityResidentAppearance {
+  skinTone: string;
+  hairColor: string;
+  hairStyle: ResidentHairStyle;
+  shirtColor: string;
+  pantsColor: string;
+  shoeColor: string;
+  accessory: ResidentAccessory;
+  apronColor?: string;
+}
+
+export interface CityResidentRelationshipAxes {
+  friendship: number;
+  trust: number;
+  sympathy: number;
+}
+
+export interface CityResidentInteractionRecord {
+  id: string;
+  kind: 'greet' | 'ice_cream';
+  summary: string;
+  timestamp: number;
+}
+
+export interface CityResidentParkRoll {
+  windowId: number;
+  windowEndsAt: number;
+  inPark: boolean;
+  offParkState: 'working' | 'at_home';
+}
+
+export interface CityResident {
+  id: string;
+  name: string;
+  gender: ResidentGender;
+  role: ResidentRole;
+  dayOffWeekday: WeekdayIndex;
+  appearance: CityResidentAppearance;
+  hasMet: boolean;
+  firstMetAt?: number;
+  lastGreetedAt?: number;
+  greetCount: number;
+  iceCreamsBought: number;
+  relationship: CityResidentRelationshipAxes;
+  interactionHistory: CityResidentInteractionRecord[];
+  parkRoll: CityResidentParkRoll;
+  /** Prepared for future phases (house interior/visiting still blocked in Phase 1A) */
+  futureHomeHouseId: string;
+  /** Prepared for future phases (part-time jobs/gigs still inactive in Phase 1A) */
+  futureJobMeta: {
+    occupationLabel: string;
+    canOfferPartTimeGig: boolean;
+    gigId?: string;
+  };
+}
+
+export interface CityResidentsSaveState {
+  version: 1;
+  generatedAt: number;
+  residents: [CityResident, CityResident, CityResident];
+}
+
+export type IceCreamMenuItemId =
+  | 'popsicle_fruit'
+  | 'cone_vanilla'
+  | 'double_scoop'
+  | 'park_sundae';
+
+export interface IceCreamMenuItem {
+  id: IceCreamMenuItemId;
+  name: string;
+  emoji: string;
+  price: number;
+  hungerGain: number;
+  mentalGain: number;
+  happinessGain: number;
+  inspirationGain: number;
+  affinityGain: number;
+  description: string;
+}

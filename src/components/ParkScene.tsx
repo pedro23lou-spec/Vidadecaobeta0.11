@@ -1,10 +1,27 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Home, MapPin, Trees } from 'lucide-react';
-import type { PetAppearance } from '../types/game';
+import type {
+  CityResident,
+  IceCreamMenuItem,
+  PetAppearance,
+  ResidentLocationStatus,
+} from '../types/game';
+import {
+  getResidentParkStatus,
+  isVendorOnCartSchedule,
+  WEEKDAY_SHORT_PT,
+} from '../services/cityResidents';
 import { drawPetCharacter, type PetMoodEmotion } from '../world/canvasRenderer';
+import { drawHumanResident } from '../world/humanRenderer';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
+import { ParkResidentModal } from './ParkResidentModal';
 
-export type ParkHotspotId = 'bench_west' | 'bench_east' | 'bridge_lake' | 'green_trail';
+export type ParkHotspotId =
+  | 'bench_west'
+  | 'bench_east'
+  | 'bridge_lake'
+  | 'green_trail'
+  | 'ice_cream_cart';
 
 interface ParkHotspot {
   id: ParkHotspotId;
@@ -63,6 +80,27 @@ const PARK_HOTSPOTS: ParkHotspot[] = [
     walkY: 162,
     radius: 74,
   },
+  {
+    id: 'ice_cream_cart',
+    emoji: '🍦',
+    label: 'Carrinho de Sorvetes',
+    x: 392,
+    y: 492,
+    walkX: 392,
+    walkY: 536,
+    radius: 62,
+  },
+];
+
+const STROLL_WAYPOINTS: Array<{ x: number; y: number }> = [
+  { x: 318, y: 425 },
+  { x: 472, y: 522 },
+  { x: 645, y: 532 },
+  { x: 792, y: 432 },
+  { x: 770, y: 270 },
+  { x: 638, y: 192 },
+  { x: 478, y: 192 },
+  { x: 332, y: 265 },
 ];
 
 const PARK_TREES: Array<{ x: number; y: number; scale: number; variant: number }> = [
@@ -131,8 +169,24 @@ interface ParkSceneProps {
   moodEmotion: PetMoodEmotion;
   bubbleText: string | null;
   energy: number;
+  coins: number;
   hasFishingKit: boolean;
   isWorking: boolean;
+  residents: CityResident[];
+  onSyncResidentWindows?: () => void;
+  onGreetResident: (residentId: string) => {
+    ok: boolean;
+    speechLine: string;
+    firstContact: boolean;
+  };
+  onBuyIceCream: (
+    residentId: string,
+    item: IceCreamMenuItem
+  ) => {
+    ok: boolean;
+    message: string;
+    speechLine?: string;
+  };
   onBackHome: () => void;
   onOpenCityMap: () => void;
   onBenchRest: () => { ok: boolean; notice: string; color: string };
@@ -147,8 +201,13 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   moodEmotion,
   bubbleText,
   energy,
+  coins,
   hasFishingKit,
   isWorking,
+  residents,
+  onSyncResidentWindows,
+  onGreetResident,
+  onBuyIceCream,
   onBackHome,
   onOpenCityMap,
   onBenchRest,
@@ -159,9 +218,62 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [selectedHotspot, setSelectedHotspot] = useState<ParkHotspotId>('bridge_lake');
   const [parkNotice, setParkNotice] = useState<{ text: string; color: string } | null>(null);
+  const [modalState, setModalState] = useState<{
+    open: boolean;
+    mode: 'resident' | 'cart_closed';
+    residentId: string | null;
+    initialShowMenu: boolean;
+  }>({ open: false, mode: 'resident', residentId: null, initialShowMenu: false });
+  const [clockTick, setClockTick] = useState(() => Date.now());
   const noticeTimerRef = useRef<number | null>(null);
   const { guard: guardNav } = useMenuOpenGuard(true, 750);
   const { guard: guardHotspot } = useMenuOpenGuard(true, 750, selectedHotspot);
+
+  useEffect(() => {
+    onSyncResidentWindows?.();
+    const timer = window.setInterval(() => {
+      setClockTick(Date.now());
+      onSyncResidentWindows?.();
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [onSyncResidentWindows]);
+
+  const residentStatuses = useMemo(() => {
+    const nowDate = new Date(clockTick);
+    const map = new Map<string, ResidentLocationStatus>();
+    for (const r of residents) {
+      map.set(r.id, getResidentParkStatus(r, nowDate));
+    }
+    return map;
+  }, [residents, clockTick]);
+
+  const vendorResident = useMemo(
+    () => residents.find((r) => r.role === 'sorveteiro') ?? null,
+    [residents]
+  );
+  const vendorOnCart = Boolean(
+    vendorResident &&
+      isVendorOnCartSchedule(vendorResident, new Date(clockTick))
+  );
+  const strollingResidents = useMemo(
+    () =>
+      residents.filter((r) => residentStatuses.get(r.id) === 'strolling_park'),
+    [residents, residentStatuses]
+  );
+
+  const strollStateRef = useRef<
+    Record<
+      string,
+      {
+        x: number;
+        y: number;
+        targetIdx: number;
+        pauseSec: number;
+        walkCycle: number;
+        isMoving: boolean;
+      }
+    >
+  >({});
 
   const petPosRef = useRef({
     x: 560,
@@ -193,6 +305,10 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     moodEmotion,
     bubbleText,
     selectedHotspot,
+    vendorResident,
+    vendorOnCart,
+    strollingResidents,
+    selectedResidentId: modalState.open ? modalState.residentId : null,
   });
   propsRef.current = {
     petName,
@@ -200,6 +316,10 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     moodEmotion,
     bubbleText,
     selectedHotspot,
+    vendorResident,
+    vendorOnCart,
+    strollingResidents,
+    selectedResidentId: modalState.open ? modalState.residentId : null,
   };
 
   const showNotice = useCallback((text: string, color = '#047857') => {
@@ -258,6 +378,45 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
         pet.lookY = dy / dist;
         pet.walkCycle += dt * 7.5;
       }
+
+      // Smooth strolling animation for residents wandering in the park
+      const activeStrollers = propsRef.current.strollingResidents;
+      activeStrollers.forEach((res, idx) => {
+        let st = strollStateRef.current[res.id];
+        if (!st) {
+          const startWp = STROLL_WAYPOINTS[(idx * 3) % STROLL_WAYPOINTS.length];
+          const nextIdx = (idx * 3 + 1) % STROLL_WAYPOINTS.length;
+          st = {
+            x: startWp.x,
+            y: startWp.y,
+            targetIdx: nextIdx,
+            pauseSec: 1.5,
+            walkCycle: 0,
+            isMoving: false,
+          };
+          strollStateRef.current[res.id] = st;
+        }
+        if (st.pauseSec > 0) {
+          st.pauseSec = Math.max(0, st.pauseSec - dt);
+          st.isMoving = false;
+        } else {
+          const wp = STROLL_WAYPOINTS[st.targetIdx % STROLL_WAYPOINTS.length];
+          const sdx = wp.x - st.x;
+          const sdy = wp.y - st.y;
+          const sdist = Math.hypot(sdx, sdy);
+          if (sdist <= 4) {
+            st.pauseSec = 3.5 + ((idx + st.targetIdx) % 3) * 1.3;
+            st.targetIdx = (st.targetIdx + 1) % STROLL_WAYPOINTS.length;
+            st.isMoving = false;
+          } else {
+            const step = Math.min(sdist, 42 * dt);
+            st.x += (sdx / sdist) * step;
+            st.y += (sdy / sdist) * step;
+            st.walkCycle += dt * 5.2;
+            st.isMoving = true;
+          }
+        }
+      });
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -506,6 +665,174 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             ctx.restore();
           }
 
+          // Ice Cream Cart (Carrinho de Sorvetes) + Vendor when on schedule (09:00-18:00, non-day-off)
+          {
+            const cartX = 392;
+            const cartY = 492;
+            const isCartSelected = propsRef.current.selectedHotspot === 'ice_cream_cart';
+            const vendor = propsRef.current.vendorResident;
+            const onDuty = propsRef.current.vendorOnCart;
+
+            // Vendor stands behind/beside cart when on duty
+            if (vendor && onDuty) {
+              drawHumanResident({
+                ctx,
+                x: cartX + 2,
+                y: cartY - 18,
+                gender: vendor.gender,
+                appearance: vendor.appearance,
+                isVendorOnDuty: true,
+                timeSec,
+                scale: 0.98,
+                isHighlighted: propsRef.current.selectedResidentId === vendor.id,
+                highlightColor: '#EC4899',
+              });
+            }
+
+            ctx.save();
+            ctx.translate(cartX, cartY);
+
+            if (isCartSelected) {
+              ctx.strokeStyle = '#EC4899';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.ellipse(0, 12, 48, 22, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(20, 35, 16, 0.22)';
+            ctx.beginPath();
+            ctx.ellipse(0, 18, 36, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cart wheels
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(-20, 14, 7, 0, Math.PI * 2);
+            ctx.arc(20, 14, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#E2E8F0';
+            ctx.beginPath();
+            ctx.arc(-20, 14, 2.5, 0, Math.PI * 2);
+            ctx.arc(20, 14, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cart freezer body
+            ctx.fillStyle = '#FFFDF9';
+            ctx.strokeStyle = '#BE185D';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-30, -10, 60, 24, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pastel pink stripe band
+            ctx.fillStyle = '#FBCFE8';
+            ctx.fillRect(-29, 0, 58, 7);
+
+            // Push handle
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(30, -4);
+            ctx.lineTo(38, -8);
+            ctx.stroke();
+
+            // Umbrella / Striped Awning Poles
+            ctx.strokeStyle = '#9D174D';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-25, -10);
+            ctx.lineTo(-25, -38);
+            ctx.moveTo(25, -10);
+            ctx.lineTo(25, -38);
+            ctx.stroke();
+
+            // Striped Awning Roof
+            const stripeCount = 6;
+            const awningW = 68;
+            const stripeW = awningW / stripeCount;
+            for (let s = 0; s < stripeCount; s++) {
+              ctx.fillStyle = s % 2 === 0 ? '#EC4899' : '#FFFDF9';
+              ctx.fillRect(-awningW / 2 + s * stripeW, -46, stripeW, 12);
+            }
+            ctx.strokeStyle = '#9D174D';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(-awningW / 2, -46, awningW, 12);
+
+            // Open/Closed status plaque
+            ctx.fillStyle = onDuty ? '#059669' : '#475569';
+            ctx.beginPath();
+            ctx.roundRect(-24, -27, 48, 13, 4);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '800 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(onDuty ? '🍦 ABERTO' : 'FECHADO', 0, -20.5);
+
+            ctx.restore();
+
+            // Floating name tag above vendor when open
+            if (vendor && onDuty) {
+              ctx.save();
+              ctx.font = '700 10.5px sans-serif';
+              const tag = `🍦 ${vendor.name}`;
+              const tw = ctx.measureText(tag).width + 14;
+              ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+              ctx.strokeStyle = '#F472B6';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.roundRect(cartX - tw / 2, cartY - 72, tw, 18, 8);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#831843';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tag, cartX, cartY - 63);
+              ctx.restore();
+            }
+          }
+
+          // Strolling Park Residents (from 30-min anti-exploit window roll)
+          for (const stroller of propsRef.current.strollingResidents) {
+            const st = strollStateRef.current[stroller.id];
+            if (!st) continue;
+            drawHumanResident({
+              ctx,
+              x: st.x,
+              y: st.y,
+              gender: stroller.gender,
+              appearance: stroller.appearance,
+              isVendorOnDuty: false,
+              timeSec,
+              walkCycle: st.walkCycle,
+              isMoving: st.isMoving,
+              scale: 1,
+              isHighlighted: propsRef.current.selectedResidentId === stroller.id,
+              highlightColor: '#059669',
+            });
+
+            // Name tag above resident
+            ctx.save();
+            ctx.font = '700 10.5px sans-serif';
+            const label = stroller.hasMet ? stroller.name : `${stroller.name} · Novo`;
+            const lw = ctx.measureText(label).width + 14;
+            ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+            ctx.strokeStyle = '#10B981';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.roundRect(st.x - lw / 2, st.y - 48, lw, 17, 8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#065F46';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, st.x, st.y - 39.5);
+            ctx.restore();
+          }
+
           // Pet Character (if not working away)
           if (!isWorking) {
             const blink = timeSec % 4.2 > 4.05;
@@ -623,12 +950,66 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     }
   };
 
+  const openResidentModal = useCallback(
+    (residentId: string, initialShowMenu = false) => {
+      setModalState({
+        open: true,
+        mode: 'resident',
+        residentId,
+        initialShowMenu,
+      });
+    },
+    []
+  );
+
+  const openCartOrVendor = useCallback(
+    (preferMenu = false) => {
+      if (!vendorResident) return;
+      if (vendorOnCart) {
+        setModalState({
+          open: true,
+          mode: 'resident',
+          residentId: vendorResident.id,
+          initialShowMenu: preferMenu,
+        });
+      } else {
+        setModalState({
+          open: true,
+          mode: 'cart_closed',
+          residentId: vendorResident.id,
+          initialShowMenu: false,
+        });
+      }
+    },
+    [vendorResident, vendorOnCart]
+  );
+
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const wasDrag = camRef.current.dragMoved;
     camRef.current.dragging = false;
     if (wasDrag) return;
 
     const world = clientToWorld(e.clientX, e.clientY);
+
+    // 1. Check click on strolling residents first
+    for (const stroller of strollingResidents) {
+      const st = strollStateRef.current[stroller.id];
+      if (st && Math.hypot(world.x - st.x, world.y - st.y) <= 32) {
+        walkPetTo(st.x, st.y + 26, false);
+        openResidentModal(stroller.id, false);
+        return;
+      }
+    }
+
+    // 2. Check click on vendor or Ice Cream Cart
+    if (Math.hypot(world.x - 392, world.y - 486) <= 62) {
+      setSelectedHotspot('ice_cream_cart');
+      walkPetTo(392, 536, false);
+      openCartOrVendor(vendorOnCart);
+      return;
+    }
+
+    // 3. Check other park hotspots
     const hitHotspot = PARK_HOTSPOTS.find(
       (h) => Math.hypot(world.x - h.x, world.y - h.y) <= h.radius
     );
@@ -773,6 +1154,47 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             </button>
           )}
 
+          {selectedHotspot === 'ice_cream_cart' && (
+            <button
+              type="button"
+              onClick={guardHotspot(() => {
+                walkPetTo(392, 536, false);
+                openCartOrVendor(vendorOnCart);
+              })}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                vendorOnCart
+                  ? 'bg-pink-600 text-white hover:bg-pink-700'
+                  : 'bg-slate-700 text-white hover:bg-slate-800'
+              }`}
+            >
+              {vendorOnCart && vendorResident
+                ? `🍦 Falar / Comprar com ${vendorResident.name}`
+                : vendorResident
+                  ? `⏰ Fechado (09h–18h · Folga: ${WEEKDAY_SHORT_PT[vendorResident.dayOffWeekday]})`
+                  : '🍦 Carrinho de Sorvetes'}
+            </button>
+          )}
+
+          {/* Present strolling residents quick-interact pills */}
+          {strollingResidents.length > 0 && (
+            <div className="flex items-center gap-1 border-l border-[#E5DDD0] pl-2 ml-0.5">
+              {strollingResidents.map((res) => (
+                <button
+                  key={res.id}
+                  type="button"
+                  onClick={guardNav(() => {
+                    const st = strollStateRef.current[res.id];
+                    if (st) walkPetTo(st.x, st.y + 26, false);
+                    openResidentModal(res.id, false);
+                  })}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold hover:bg-emerald-200 cursor-pointer"
+                >
+                  👋 {res.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Quick-switch pills to jump to other park areas */}
           <div className="flex items-center gap-1 border-l border-[#E5DDD0] pl-2 ml-1">
             <button
@@ -817,9 +1239,43 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             >
               🌳 Trilha
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedHotspot('ice_cream_cart');
+                walkPetTo(392, 536, false);
+              }}
+              className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                selectedHotspot === 'ice_cream_cart'
+                  ? 'bg-pink-600 text-white'
+                  : 'bg-[#EFE8DC] text-[#5C5044]'
+              }`}
+            >
+              🍦 Sorvetes
+            </button>
           </div>
         </div>
       </div>
+
+      <ParkResidentModal
+        isOpen={modalState.open}
+        mode={modalState.mode}
+        resident={residents.find((r) => r.id === modalState.residentId) ?? null}
+        status={
+          modalState.residentId
+            ? residentStatuses.get(modalState.residentId) ?? null
+            : null
+        }
+        initialShowMenu={modalState.initialShowMenu}
+        petName={petName}
+        coins={coins}
+        isWorking={isWorking}
+        onClose={() =>
+          setModalState((prev) => ({ ...prev, open: false }))
+        }
+        onGreet={onGreetResident}
+        onBuyIceCream={onBuyIceCream}
+      />
     </div>
   );
 };

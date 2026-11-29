@@ -87,6 +87,13 @@ import {
   TOOLKIT_SHOP_PRICE,
 } from './services/lifeSystems';
 import {
+  applyResidentGreeting,
+  applyResidentIceCreamPurchase,
+  generateCityResidentsState,
+  sanitizeCityResidentsState,
+  syncCityResidentsWindows,
+} from './services/cityResidents';
+import {
   addSkillXp,
   computeCookedDishOutcome,
   consumeRecipeIngredients,
@@ -111,6 +118,7 @@ import type {
   BodyShape,
   BookProgressEntry,
   ChatMessage,
+  CityResidentsSaveState,
   DailyWish,
   DailyWishKind,
   DiaryEntry,
@@ -129,6 +137,7 @@ import type {
   HouseFloorMap,
   HouseRoomId,
   HouseTier,
+  IceCreamMenuItem,
   IngredientId,
   InitialTemperament,
   InstrumentFamily,
@@ -367,6 +376,7 @@ const STORAGE_KEYS = {
   DAILY_WISHES: 'cantinho_pet_daily_wishes_v1',
   HOUSE_BILLS: 'cantinho_pet_house_bills_v1',
   MAILBOX: 'cantinho_pet_mailbox_v1',
+  CITY_RESIDENTS: 'cantinho_pet_city_residents_v1',
   HAS_GARDENING_KIT: 'cantinho_pet_has_gardening_kit_v1',
   HAS_FISHING_KIT: 'cantinho_pet_has_fishing_kit_v1',
   HAS_TOOLKIT: 'cantinho_pet_has_toolkit_v1',
@@ -1379,6 +1389,27 @@ function loadStoredMailbox(petName: string): MailboxState {
   }
 }
 
+function loadStoredCityResidents(): CityResidentsSaveState {
+  const nowMs = Date.now();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CITY_RESIDENTS);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    const { state, needsPersist } = sanitizeCityResidentsState(parsed, nowMs);
+    if (needsPersist) {
+      localStorage.setItem(STORAGE_KEYS.CITY_RESIDENTS, JSON.stringify(state));
+    }
+    return state;
+  } catch {
+    const fresh = generateCityResidentsState(nowMs);
+    try {
+      localStorage.setItem(STORAGE_KEYS.CITY_RESIDENTS, JSON.stringify(fresh));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return fresh;
+  }
+}
+
 function buildWishContext(
   furn: PlacedFurniture[],
   dirty: number,
@@ -2076,6 +2107,12 @@ export default function App() {
   mailboxStateRef.current = mailboxState;
   const lastContextualGreetingRef = useRef<{ tag: string; at: number } | null>(null);
 
+  const [cityResidents, setCityResidents] = useState<CityResidentsSaveState>(() =>
+    loadStoredCityResidents()
+  );
+  const cityResidentsRef = useRef<CityResidentsSaveState>(cityResidents);
+  cityResidentsRef.current = cityResidents;
+
   const [dailyWishes, setDailyWishes] = useState<DailyWish[]>(() =>
     loadStoredDailyWishes(
       petRef.current,
@@ -2735,6 +2772,14 @@ export default function App() {
       // Ignore quota errors
     }
   }, [mailboxState]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CITY_RESIDENTS, JSON.stringify(cityResidents));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [cityResidents]);
 
   useEffect(() => {
     try {
@@ -3911,6 +3956,11 @@ export default function App() {
       setTimeOfDay(nextTod);
       setClockText(formatClockText(now));
       syncBillsAndCheck(now.getTime());
+      const syncedRes = syncCityResidentsWindows(cityResidentsRef.current, now.getTime());
+      if (syncedRes.changed) {
+        cityResidentsRef.current = syncedRes.nextState;
+        setCityResidents(syncedRes.nextState);
+      }
     };
     const clockTimer = window.setInterval(syncClock, 5000);
 
@@ -14060,6 +14110,7 @@ export default function App() {
     const starterGarden = syncGardenPlotsForHouseTier(0);
     const freshBillState = createInitialHouseBillState();
     const freshMailboxState = createInitialMailboxState(payload.name);
+    const freshCityResidents = generateCityResidentsState(Date.now());
     recentCompletedWishKindsRef.current = [];
     wishCycleRefillAtRef.current = 0;
     const freshWishes = generateDailyWishes(
@@ -14084,6 +14135,7 @@ export default function App() {
     starterSeedsRef.current = { carrot: 0, tomato: 0 };
     houseBillStateRef.current = freshBillState;
     mailboxStateRef.current = freshMailboxState;
+    cityResidentsRef.current = freshCityResidents;
     lastContextualGreetingRef.current = null;
     dailyWishesRef.current = freshWishes;
     houseTierRef.current = 0;
@@ -14131,6 +14183,7 @@ export default function App() {
     setStarterSeeds({ carrot: 0, tomato: 0 });
     setHouseBillState(freshBillState);
     setMailboxState(freshMailboxState);
+    setCityResidents(freshCityResidents);
     setDailyWishes(freshWishes);
     setFridgeModalId(null);
     setCookingStoveId(null);
@@ -14286,6 +14339,7 @@ export default function App() {
       localStorage.removeItem(STORAGE_KEYS.LEGACY_LAST_PET);
       localStorage.removeItem(STORAGE_KEYS.LEGACY_LAST_PRAISE);
       localStorage.removeItem(STORAGE_KEYS.LEGACY_LAST_SOCCER);
+      localStorage.setItem(STORAGE_KEYS.CITY_RESIDENTS, JSON.stringify(freshCityResidents));
       persistPetSnapshot(freshPet);
     } catch {
       // Ignore storage quota errors
@@ -15205,6 +15259,9 @@ export default function App() {
         const restoredMailbox = loadStoredMailbox(restoredPet.name);
         mailboxStateRef.current = restoredMailbox;
         setMailboxState(restoredMailbox);
+        const restoredResidents = loadStoredCityResidents();
+        cityResidentsRef.current = restoredResidents;
+        setCityResidents(restoredResidents);
         lastContextualGreetingRef.current = null;
 
         const restoredWishes = loadStoredDailyWishes(
@@ -15708,6 +15765,119 @@ export default function App() {
     };
   };
 
+  const handleSyncResidentWindows = useCallback(() => {
+    const synced = syncCityResidentsWindows(cityResidentsRef.current, Date.now());
+    if (synced.changed) {
+      cityResidentsRef.current = synced.nextState;
+      setCityResidents(synced.nextState);
+    }
+  }, []);
+
+  const handleGreetParkResident = useCallback(
+    (residentId: string) => {
+      const pet = petRef.current;
+      const res = applyResidentGreeting(
+        cityResidentsRef.current,
+        residentId,
+        pet.name,
+        Date.now()
+      );
+      cityResidentsRef.current = res.nextState;
+      setCityResidents(res.nextState);
+      pet.secondsWithoutAttention = 0;
+      pet.happyEyesTimer = Math.max(pet.happyEyesTimer, 1.8);
+      if (res.firstContact) {
+        pet.mentalEnergy = Math.min(100, pet.mentalEnergy + 4);
+      }
+      soundFx.playPlace();
+      if (res.resident) {
+        const bubble = res.firstContact
+          ? `👋 Oi ${res.resident.name}! Prazer te conhecer!`
+          : `👋 Oi de novo, ${res.resident.name}!`;
+        triggerHudBubble(bubble, 'speech');
+      }
+      setHudStats((prev) => ({
+        ...prev,
+        mentalEnergy: pet.mentalEnergy,
+        mood: describePetMood(pet),
+      }));
+      persistPetSnapshot(pet);
+      return {
+        ok: true,
+        speechLine: res.speechLine,
+        firstContact: res.firstContact,
+      };
+    },
+    [persistPetSnapshot, triggerHudBubble]
+  );
+
+  const handleBuyParkIceCream = useCallback(
+    (residentId: string, item: IceCreamMenuItem) => {
+      const pet = petRef.current;
+      if (pet.state === 'WORKING') {
+        return {
+          ok: false,
+          message: 'Não é possível concluir compras durante o expediente/turno ativo.',
+        };
+      }
+      if (coinsRef.current < item.price) {
+        return {
+          ok: false,
+          message: `Moedas insuficientes! Você precisa de ${item.price} moedas.`,
+        };
+      }
+
+      const nextCoins = coinsRef.current - item.price;
+      coinsRef.current = nextCoins;
+      setCoins(nextCoins);
+
+      pet.secondsWithoutAttention = 0;
+      pet.hunger = Math.min(100, pet.hunger + item.hungerGain);
+      pet.mentalEnergy = Math.min(100, pet.mentalEnergy + item.mentalGain);
+      pet.inspiration = Math.min(100, pet.inspiration + item.inspirationGain);
+      pet.happinessPoints = (pet.happinessPoints ?? 0) + item.happinessGain;
+      pet.lifetimeHappinessPoints =
+        (pet.lifetimeHappinessPoints ?? 0) + item.happinessGain;
+      pet.unlockedHappinessRewards = getActiveHappinessRewards(pet.happinessPoints);
+      pet.bathroomUrgency = Math.min(100, (pet.bathroomUrgency ?? 0) + 6);
+      pet.happyEyesTimer = Math.max(pet.happyEyesTimer, 2.4);
+      applyAffinityGain(pet, item.affinityGain);
+
+      const purchaseRes = applyResidentIceCreamPurchase(
+        cityResidentsRef.current,
+        residentId,
+        item,
+        pet.name,
+        Date.now()
+      );
+      cityResidentsRef.current = purchaseRes.nextState;
+      setCityResidents(purchaseRes.nextState);
+
+      soundFx.playCheer();
+      const msg = `${item.emoji} Que delícia de ${item.name}! Refrescou o passeio!`;
+      triggerHudBubble(msg, 'speech');
+      setHudStats((prev) => ({
+        ...prev,
+        hunger: pet.hunger,
+        mentalEnergy: pet.mentalEnergy,
+        inspiration: pet.inspiration,
+        happinessPoints: pet.happinessPoints ?? 0,
+        unlockedHappinessRewards: [...(pet.unlockedHappinessRewards ?? [])],
+        bathroomUrgency: pet.bathroomUrgency ?? 0,
+        affinity: pet.affinity,
+        mood: describePetMood(pet),
+      }));
+      persistPetSnapshot(pet);
+
+      return {
+        ok: true,
+        message: `${item.emoji} ${item.name} saboreado! (+${item.hungerGain}🍖 · +${item.mentalGain}🎉 · +${item.happinessGain}✨)`,
+        speechLine: purchaseRes.speechLine,
+      };
+    },
+    [applyAffinityGain, persistPetSnapshot, triggerHudBubble]
+  );
+
   return (
     <div className="fixed inset-0 w-full h-[100dvh] overflow-hidden select-none bg-[#1E1A16]">
       {activeScene === 'home' && (
@@ -16031,8 +16201,13 @@ export default function App() {
           moodEmotion={parkMoodEmotion}
           bubbleText={null}
           energy={hudStats.energy}
+          coins={coins}
           hasFishingKit={hasFishingKit}
           isWorking={hudStats.state === 'WORKING'}
+          residents={cityResidents.residents}
+          onSyncResidentWindows={handleSyncResidentWindows}
+          onGreetResident={handleGreetParkResident}
+          onBuyIceCream={handleBuyParkIceCream}
           onBackHome={handleReturnHomeFromCity}
           onOpenCityMap={() => setCityMapOpen(true)}
           onBenchRest={handleParkBenchRest}
