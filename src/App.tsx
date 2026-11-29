@@ -12731,7 +12731,7 @@ export default function App() {
                   ? 'Tomando uma ducha rápida!'
                   : 'Tomando um banho relaxante!';
           pet.bubbleKind = 'thought';
-          pet.bubbleTimer = 3.6;
+          pet.bubbleTimer = bathStats.mode === 'quick' ? 2.2 : Math.min(5.2, bathStats.durationSec);
           setHudStats((prev) => ({ ...prev, state: pet.state }));
           return;
         }

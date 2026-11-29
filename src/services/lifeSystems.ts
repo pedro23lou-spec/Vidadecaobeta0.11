@@ -1771,7 +1771,7 @@ export function getBathVariationStats(
       happinessGain: 16,
       energyGain: 8,
       affinityGain: 2,
-      durationSec: 4.4,
+      durationSec: 8.0,
     };
   }
   if (type === 'bathtub_hydro') {
@@ -1783,7 +1783,7 @@ export function getBathVariationStats(
       happinessGain: 22,
       energyGain: 12,
       affinityGain: 2.5,
-      durationSec: 4.4,
+      durationSec: 8.5,
     };
   }
   if (type === 'ofuro') {
@@ -1795,7 +1795,7 @@ export function getBathVariationStats(
       happinessGain: 28,
       energyGain: 16,
       affinityGain: 3,
-      durationSec: 4.4,
+      durationSec: 9.0,
     };
   }
   if (type === 'shower_electric') {
@@ -1808,7 +1808,7 @@ export function getBathVariationStats(
         happinessGain: 0,
         energyGain: 0,
         affinityGain: 0,
-        durationSec: 2.4,
+        durationSec: 2.2,
       };
     }
     return {
@@ -1819,7 +1819,7 @@ export function getBathVariationStats(
       happinessGain: 12,
       energyGain: 0,
       affinityGain: 1.5,
-      durationSec: 3.8,
+      durationSec: 6.5,
     };
   }
   // Default: shower_basic
@@ -1832,7 +1832,7 @@ export function getBathVariationStats(
       happinessGain: 0,
       energyGain: 0,
       affinityGain: 0,
-      durationSec: 2.4,
+      durationSec: 2.2,
     };
   }
   return {
@@ -1843,7 +1843,7 @@ export function getBathVariationStats(
     happinessGain: 8,
     energyGain: 0,
     affinityGain: 1,
-    durationSec: 3.8,
+    durationSec: 6.5,
   };
 }
 

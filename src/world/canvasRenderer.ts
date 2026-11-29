@@ -1052,6 +1052,114 @@ function drawToiletCensorBlur(
   ctx.restore();
 }
 
+function drawBathSteamBlur(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  timeSec: number,
+  cameraRotation = 0,
+  bathType?: FurnitureType,
+  bathMode?: 'quick' | 'relax' | 'tub'
+): void {
+  const isTub =
+    bathType === 'bathtub' || bathType === 'bathtub_hydro' || bathType === 'ofuro';
+  const isQuick = bathMode === 'quick';
+
+  ctx.save();
+  ctx.translate(x, y);
+  if (cameraRotation !== 0) {
+    ctx.rotate(-cameraRotation);
+  }
+  ctx.translate(0, -6);
+
+  // Soft frosted steam/water halo behind mosaic cover
+  const haloRadius = isTub ? 52 : 44;
+  const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, haloRadius);
+  grad.addColorStop(0, 'rgba(240, 249, 255, 0.90)');
+  grad.addColorStop(0.7, 'rgba(186, 230, 253, 0.62)');
+  grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated frosted steam/water mosaic blocks (matching toilet cover aesthetic)
+  const cols = isTub ? 8 : 6;
+  const rows = 5;
+  const tile = 9;
+  const startX = -(cols * tile) / 2;
+  const startY = -(rows * tile) / 2;
+  const palette = ['#F8FAFC', '#E0F2FE', '#BAE6FD', '#F0F9FF', '#E2E8F0'];
+  const shimmerRate = isQuick ? 7.5 : 4.2;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if ((r === 0 || r === rows - 1) && (c === 0 || c === cols - 1)) {
+        continue;
+      }
+      const shimmer = Math.floor((timeSec * shimmerRate + r * 3 + c * 5) % palette.length);
+      ctx.fillStyle = palette[shimmer];
+      ctx.globalAlpha = isQuick ? 0.8 : 0.87;
+      ctx.fillRect(startX + c * tile, startY + r * tile, tile - 0.6, tile - 0.6);
+    }
+  }
+
+  // Soft drifting steam puffs over the frosted region
+  const puffCount = isQuick ? 3 : isTub ? 6 : 5;
+  for (let p = 0; p < puffCount; p++) {
+    const phase = (timeSec * (isQuick ? 1.3 : 0.75) + p * (1 / puffCount)) % 1;
+    const px =
+      Math.sin(timeSec * 2.1 + p * 1.9) * (isTub ? 22 : 16) + (p - puffCount / 2) * 5;
+    const py = 10 - phase * 32;
+    const pr = (isQuick ? 7 : 9.5) + Math.sin(phase * Math.PI) * 3.5;
+    ctx.globalAlpha = (1 - phase) * (isQuick ? 0.45 : 0.62);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Water splashes & soap bubbles rising above the cover
+  if (!isTub) {
+    const dropCount = isQuick ? 7 : 5;
+    for (let d = 0; d < dropCount; d++) {
+      const phase = (timeSec * (isQuick ? 3.2 : 2.1) + d * 0.19) % 1;
+      const dx = -20 + d * (40 / Math.max(1, dropCount - 1)) + Math.sin(timeSec * 5 + d) * 2;
+      const dy = -18 + phase * 34;
+      ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.9;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx, dy + 6);
+      ctx.stroke();
+    }
+  }
+
+  const bubbleCount = isTub ? 7 : isQuick ? 3 : 5;
+  for (let b = 0; b < bubbleCount; b++) {
+    const phase = (timeSec * (isQuick ? 1.4 : 0.95) + b * (1 / bubbleCount)) % 1;
+    const bx = -22 + (b / Math.max(1, bubbleCount - 1)) * 44 + Math.sin(timeSec * 3.4 + b) * 4;
+    const by = 8 - phase * 36;
+    const br = 2.8 + (b % 3) * 1.1;
+    ctx.globalAlpha = (1 - phase * 0.85) * 0.92;
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(bx - br * 0.35, by - br * 0.35, Math.max(0.8, br * 0.25), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawWalls(ctx: CanvasRenderingContext2D, houseTier: HouseTier = 0): void {
   const walls = getWallsForTier(houseTier);
   ctx.fillStyle = 'rgba(35, 25, 15, 0.16)';
@@ -5194,6 +5302,19 @@ export function renderWorldCanvas(opts: RenderOptions): void {
   drawPet(ctx, pet, timeSec, Boolean(petOutInCityLabel), cameraRotation);
   if (pet.state === 'USING_TOILET' && !petOutInCityLabel) {
     drawToiletCensorBlur(ctx, pet.x, pet.y, timeSec, cameraRotation);
+  } else if (pet.state === 'BATHING' && !petOutInCityLabel) {
+    const activeBathItem = pet.targetFurnitureId
+      ? furniture.find((f) => f.id === pet.targetFurnitureId)
+      : undefined;
+    drawBathSteamBlur(
+      ctx,
+      pet.x,
+      pet.y,
+      timeSec,
+      cameraRotation,
+      activeBathItem?.type,
+      pet.bathMode
+    );
   }
   drawGardenButterflies(ctx, timeOfDay, weather, timeSec);
   drawDaytimeBreezeParticles(ctx, timeOfDay, weather, timeSec, houseTier);

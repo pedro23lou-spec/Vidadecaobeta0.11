@@ -1685,7 +1685,7 @@ export function stepPetSimulation(
                 ? 'Banho de banheira!!'
                 : 'Tomando um banho caprichado!',
             'thought',
-            3.6
+            autoStats.mode === 'quick' ? 2.2 : Math.min(5.2, autoStats.durationSec)
           );
         } else if (isInstrumentFurniture(target.type)) {
           if (target.isBroken) {
