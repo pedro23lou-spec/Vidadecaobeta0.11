@@ -1,0 +1,788 @@
+export type FurnitureType =
+  | 'fridge'
+  | 'fridge_duplex'
+  | 'fridge_frostfree'
+  | 'fridge_smart_luxury'
+  | 'mat'
+  | 'bed'
+  | 'bed_box'
+  | 'bed_comfy'
+  | 'bed_luxury'
+  | 'easel'
+  | 'computer'
+  | 'pc_mid'
+  | 'pc_gamer'
+  | 'pc_ultra_luxury'
+  | 'diary'
+  | 'ball'
+  | 'sofa'
+  | 'armchair'
+  | 'table'
+  | 'side_table'
+  | 'dining_table'
+  | 'bookshelf'
+  | 'kitchen_sink'
+  | 'kitchen_counter'
+  | 'kitchen_stove'
+  | 'kitchen_stove_inox'
+  | 'stove_cooktop'
+  | 'stove_chef_luxury'
+  | 'rug_living'
+  | 'rug_bedroom'
+  | 'rug_bathroom'
+  | 'shower_basic'
+  | 'shower_electric'
+  | 'bathtub'
+  | 'bathtub_hydro'
+  | 'ofuro'
+  | 'toilet_basic'
+  | 'toilet_modern'
+  | 'grass_tuft'
+  | 'pebble_stone'
+  | 'wildflower'
+  | 'bush'
+  | 'indoor_pot'
+  | 'fishing_rod'
+  | 'basketball_hoop'
+  | 'arcade_cabinet'
+  | 'acoustic_guitar'
+  | 'guitar_electric'
+  | 'guitar_pro'
+  | 'keyboard_basic'
+  | 'piano_upright'
+  | 'piano_grand'
+  | 'drums_basic'
+  | 'drums_rock'
+  | 'drums_pro'
+  | 'bookshelf_classic'
+  | 'bookshelf_luxury'
+  | 'nightstand_lamp'
+  | 'floor_lamp'
+  | 'tv'
+  | 'tv_led'
+  | 'tv_4k'
+  | 'tv_oled_luxury'
+  | 'phone_classic';
+
+export type TimeOfDay = 'day' | 'dusk' | 'night';
+
+export type WeatherType = 'sunny' | 'cloudy' | 'rainy';
+
+export type PetStatusState =
+  | 'WANDERING'
+  | 'WALKING_TO_OBJECT'
+  | 'EATING'
+  | 'HUNGRY_COMPLAINT'
+  | 'SLEEPING'
+  | 'INSPIRING'
+  | 'PAINTING'
+  | 'BROWSING'
+  | 'WRITING_DIARY'
+  | 'PLAYING_BALL'
+  | 'PLAYING_MUSIC'
+  | 'HARVESTING_GARDEN'
+  | 'GARDENING'
+  | 'WASHING_SINK'
+  | 'FISHING_CAST'
+  | 'SWIMMING_LAKE'
+  | 'BATHING'
+  | 'USING_TOILET'
+  | 'WORKING'
+  | 'CALLING_PLAYER';
+
+export type ComputerActivity = 'gaming' | 'videos' | 'research' | 'sus';
+
+export type TvChannelId = 'football' | 'news' | 'movies';
+
+export interface MessSpot {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'mud' | 'crumbs' | 'spill';
+  createdAt: number;
+}
+
+export type SeedType = 'carrot' | 'tomato' | 'sunflower' | 'golden';
+
+export interface GardenPlot {
+  id: string;
+  x: number;
+  y: number;
+  seed: SeedType | null;
+  stage: 0 | 1 | 2 | 3;
+  watered: boolean;
+  growthProgress: number;
+  /** Real-time timestamp (ms) when the watered plant finishes growing to stage 3 */
+  growthEndTime?: number;
+}
+
+export type TraitKey =
+  | 'curioso'
+  | 'nerd'
+  | 'filosofo'
+  | 'artistico'
+  | 'carinhoso'
+  | 'trabalhador'
+  | 'preguicoso'
+  | 'competitivo';
+
+export interface PetTraits {
+  curioso: number;
+  nerd: number;
+  filosofo: number;
+  artistico: number;
+  carinhoso: number;
+  trabalhador: number;
+  preguicoso: number;
+  competitivo: number;
+}
+
+export type PetGender = 'masculino' | 'feminino';
+
+export type InitialTemperament =
+  | 'fofinho'
+  | 'rabugento'
+  | 'descolado'
+  | 'intelectual';
+
+export type EvolutionStage = 'baixa' | 'media' | 'parceirao';
+
+export type BodyShape = 'round' | 'boxy_robot' | 'ghost_tail' | 'chubby';
+export type EarType = 'cat' | 'bat_pointed' | 'bear_round' | 'antennas' | 'horns' | 'none';
+export type BackFeature = 'bat_wings' | 'angel_wings' | 'tail' | 'jetpack' | 'none';
+export type FaceFeature = 'cute_eyes' | 'robot_visor' | 'fangs' | 'beak';
+export type AccessoryStyle =
+  | 'scarf'
+  | 'crown'
+  | 'bow'
+  | 'glasses'
+  | 'cap'
+  | 'sunglasses'
+  | 'headphones'
+  | 'none';
+
+export interface PetAppearance {
+  primaryColor: string;
+  secondaryColor: string;
+  eyeColor: string;
+  accentColor?: string;
+  bodyShape: BodyShape;
+  earType: EarType;
+  backFeature: BackFeature;
+  faceFeature: FaceFeature;
+  accessory: AccessoryStyle;
+  descriptionPrompt?: string;
+}
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export type LeisureActivityKey = 'easel' | 'computer' | 'ball' | 'diary' | 'garden' | 'music';
+
+export type FoodSlotPeriod = 'morning' | 'meal' | 'snack';
+
+export type FoodItemId =
+  | 'coffee'
+  | 'toast'
+  | 'fruits'
+  | 'pf'
+  | 'soup'
+  | 'roasted_fish'
+  | 'cake'
+  | 'snack'
+  | 'fish_lambari'
+  | 'fish_carpa'
+  | 'fish_salmao'
+  | 'fish_robalo'
+  | 'fish_dragao';
+
+export type FridgeInventory = Record<FoodItemId, number>;
+
+export type SkillKey =
+  | 'culinaria'
+  | 'pesca'
+  | 'jardinagem'
+  | 'mecanica'
+  | 'criatividade'
+  | 'musica';
+
+export type PetSkills = Record<SkillKey, number>;
+
+export type IngredientId =
+  | 'eggs_bread'
+  | 'seasoning_noodles'
+  | 'gourmet_kit'
+  | 'garden_veggie';
+
+export type PantryInventory = Record<IngredientId, number>;
+
+export type RecipeId =
+  | 'toast_eggs'
+  | 'veggie_soup'
+  | 'grilled_fish'
+  | 'yakisoba'
+  | 'gourmet_banquet';
+
+export type FishRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export interface FishSpecies {
+  id: FoodItemId;
+  name: string;
+  rarity: FishRarity;
+  rarityLabel: string;
+  sellPrice: number;
+  description: string;
+  color: string;
+  accentColor: string;
+  hungerGain: number;
+  healthGain: number;
+  mentalGain: number;
+  inspirationGain: number;
+}
+
+export type HappinessRewardId =
+  | 'stainless_steel'
+  | 'fast_observer'
+  | 'friendship_master';
+
+export type DailyWishKind =
+  | 'eat_on_time'
+  | 'cook_stove_meal'
+  | 'relaxing_bath'
+  | 'pet_affection'
+  | 'praise_pet'
+  | 'pc_research'
+  | 'wash_dishes'
+  | 'work_shift'
+  | 'garden_care'
+  | 'water_plant'
+  | 'watch_tv_channel'
+  | 'park_outing'
+  | 'use_guitar'
+  | 'use_arcade'
+  | 'use_toilet'
+  | 'use_diary'
+  | 'sleep_rest'
+  | 'paint_art'
+  | 'repair_object'
+  | 'read_book';
+
+export interface DailyWish {
+  id: string;
+  kind: DailyWishKind;
+  title: string;
+  description: string;
+  points: number;
+  rewardCoins?: number;
+  rewardXp?: number;
+  rewardAffinity?: number;
+  createdAt: number;
+}
+
+export interface HouseComfortSummary {
+  score: number;
+  label: string;
+  energyDrainMult: number;
+  funDrainMult: number;
+  recoveryMult: number;
+  drainReductionPct: number;
+  hasLamp: boolean;
+  wateredPlantsCount: number;
+  cleanFloor: boolean;
+}
+
+export interface HouseBill {
+  id: string;
+  amount: number;
+  createdAt: number;
+  dueAt: number;
+  paid: boolean;
+  breakdown: string;
+  dueSoonNotified?: boolean;
+  hasPaymentMinigame?: boolean;
+}
+
+export interface HouseBillState {
+  cycleStartAt: number;
+  currentBill: HouseBill | null;
+  powerWaterCut: boolean;
+}
+
+export type MailboxLetterCategory = 'neighborhood' | 'invitation' | 'gift' | 'coupon';
+
+export interface MailboxLetterReward {
+  happinessPoints?: number;
+  affinity?: number;
+  foodId?: FoodItemId;
+  foodQty?: number;
+  ingredientId?: IngredientId;
+  ingredientQty?: number;
+  furnitureType?: FurnitureType;
+  furnitureQty?: number;
+  seeds?: Partial<Record<SeedType, number>>;
+}
+
+export interface MailboxLetter {
+  id: string;
+  category: MailboxLetterCategory;
+  sender: string;
+  title: string;
+  body: string;
+  createdAt: number;
+  read: boolean;
+  claimed: boolean;
+  reward?: MailboxLetterReward;
+  inviteHint?: string;
+}
+
+export interface MailboxState {
+  letters: MailboxLetter[];
+  lastLetterAt: number;
+  totalReceived: number;
+}
+
+export interface PetPersonalityCounters {
+  newsAndResearch: number;
+  cleaningAndRepairs: number;
+  creativeAndDiary: number;
+  sportsAndGames: number;
+  affectionAndCare: number;
+  workAndChores: number;
+}
+
+export type AcquiredTraitId =
+  | 'competitivo'
+  | 'informado'
+  | 'sonhador'
+  | 'organizado'
+  | 'afetuoso'
+  | 'dedicado'
+  | 'explorador'
+  | 'relaxado';
+
+export interface AcquiredTraitInfo {
+  id: AcquiredTraitId;
+  label: string;
+  emoji: string;
+  description: string;
+  acquired: boolean;
+  dominant: boolean;
+  score: number;
+  hint: string;
+}
+
+export interface PlacedFurniture {
+  id: string;
+  type: FurnitureType;
+  x: number;
+  y: number;
+  foodStock: number;
+  maxFoodStock: number;
+  /** Optional orientation in degrees for future rotation system (default 0) */
+  rotation?: 0 | 90 | 180 | 270;
+  /** Optional custom tint color for future painting system */
+  color?: string;
+  /** 0..1 temporary novelty boost when newly placed on the map */
+  noveltyBoost?: number;
+  /** True for initial free house furniture */
+  isStarter?: boolean;
+  /** Accumulated usage count (legacy save compatibility) */
+  wearCount?: number;
+  /** Hidden 0..100 wear percentage for legacy save compatibility */
+  damage?: number;
+  /** Hidden remaining durability points (starts at tier maxDurability; never shown as numbers in UI) */
+  durability?: number;
+  /** Hidden maximum durability points for this furniture tier */
+  maxDurability?: number;
+  /** True when the appliance/furniture is broken and needs repair */
+  isBroken?: boolean;
+  /** Hidden 0..100 dirtiness level for soilable bathroom fixtures (never shown numerically in UI) */
+  dirtiness?: number;
+  /** True when dirtiness reaches 100 and the fixture requires cleaning */
+  isDirty?: boolean;
+  /** Future-ready telephone evolution tier */
+  phoneTier?: 'classic' | 'smartphone';
+}
+
+export interface PetState {
+  name: string;
+  gender: PetGender;
+  initialTemperament: InitialTemperament;
+  appearance: PetAppearance;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  lookX: number;
+  lookY: number;
+  /** 0..100 where 100 is full and < 35 triggers hunger seeking */
+  hunger: number;
+  /** 0..100 where 100 is rested and < 30 triggers sleep seeking */
+  energy: number;
+  /** 0..100 mental energy consumed by painting, browsing, and writing diary */
+  mentalEnergy: number;
+  /** 0..100 physical hygiene (drops over time, restored by bathroom bath) */
+  hygiene: number;
+  /** 0..100 physical health affected by sedentary habits vs exercise/natural food */
+  health: number;
+  /** 0..100 creative inspiration / happiness gauge */
+  inspiration: number;
+  /** 0..100 internal boredom */
+  boredom: number;
+  /** 0..100 player-pet affinity */
+  affinity: number;
+  traits: PetTraits;
+  /** Counters of player actions that shape acquired personality traits */
+  personalityCounters?: PetPersonalityCounters;
+  workCount: number;
+  /** Accumulated professional XP */
+  careerXp: number;
+  /** Career level 1..5 */
+  careerLevel: 1 | 2 | 3 | 4 | 5;
+  /** Spendable Happiness Points earned from Daily Wishes */
+  happinessPoints: number;
+  /** Lifetime Happiness Points earned */
+  lifetimeHappinessPoints: number;
+  /** Unlocked permanent Happiness Rewards */
+  unlockedHappinessRewards: HappinessRewardId[];
+  /** Accumulated XP per global skill (levels 1..5 derived from XP) */
+  skills?: PetSkills;
+  /** Cumulative count of severe neglect incidents (0% hunger or filthy hygiene) */
+  neglectCount: number;
+  activeComputerActivity: ComputerActivity | null;
+  activeWorkReward: number;
+  activeWorkLabel: string | null;
+  activeWorkXp?: number;
+  /** Real-time timestamp (ms) when active work started */
+  workStartTime?: number;
+  /** Total scheduled duration (ms) of active work shift */
+  workDurationMs?: number;
+  /** Real-time timestamp (ms) when active work finishes */
+  workEndTime?: number;
+  /** Real-time timestamp (ms) when active sleep finishes */
+  sleepEndTime?: number;
+  /** Sleep mode chosen on bed/mat: quick nap (~30s) or deep sleep (100% in ~3.5m) */
+  sleepMode?: 'nap' | 'deep';
+  /** Target energy percentage for the active sleep session */
+  sleepTargetEnergy?: number;
+  /** 0..100 bathroom urgency (0 = relieved, >= 70 = urgent) */
+  bathroomUrgency?: number;
+  targetPlotId: string | null;
+  /** Seconds remaining while grumpy after being caught or neglected */
+  grumpyTimer: number;
+  /** Seconds remaining while embarrassed after a bathroom accident */
+  embarrassedTimer?: number;
+  /** Seconds remaining with happy closed eyes during petting/praise */
+  happyEyesTimer: number;
+  /** Seconds remaining where pet movement is paused for direct interaction */
+  interactionPauseTimer: number;
+  /** Cooldown before pet proactively walks up to seek affection again */
+  affectionSeekCooldown: number;
+  /** Short rolling memory log of recent events for chat & diary */
+  recentEvents: string[];
+  /** Short-term chained observation memories ("um puxa o outro") */
+  shortTermMemories?: ShortTermMemoryItem[];
+  /** Compact evolutionary long-term memory summary (up to 400 chars) */
+  longTermMemory: string;
+  /** Timestamp (ms) of last persisted activity */
+  lastActiveAt?: number;
+  state: PetStatusState;
+  stateTimer: number;
+  targetFurnitureId: string | null;
+  pendingQueuedActionId?: string | null;
+  path: Vec2[];
+  bubbleText: string | null;
+  bubbleKind: 'speech' | 'thought' | 'icon';
+  bubbleTimer: number;
+  isLookingAtScreen: boolean;
+  blinkTimer: number;
+  isBlinking: boolean;
+  walkCycle: number;
+  paintCooldown: number;
+  computerCooldown: number;
+  diaryCooldown: number;
+  ballCooldown: number;
+  workCooldown: number;
+  musicCooldown?: number;
+  pendingDiaryEntry: boolean;
+  secondsWithoutAttention: number;
+  lastUsedActivityType: LeisureActivityKey | null;
+  consecutiveUseCount: number;
+  satiationMap: Partial<Record<LeisureActivityKey, number>>;
+  /** House expansion tier (0=Kitnet, 1=1 Quarto, 2=Cozinha Separada, 3=2 Quartos) */
+  houseTier?: HouseTier;
+  /** Selected bath variation during an active BATHING session */
+  bathMode?: 'quick' | 'relax' | 'tub';
+}
+
+export type MemoryTopicCategory =
+  | 'plantas'
+  | 'comida'
+  | 'contas'
+  | 'rotina'
+  | 'humor'
+  | 'arte'
+  | 'pesquisa'
+  | 'lago'
+  | 'limpeza';
+
+export interface ShortTermMemoryItem {
+  id: string;
+  category: MemoryTopicCategory;
+  observation: string;
+  nextPullTopic: string;
+  linkedFrom?: string;
+  createdAt: number;
+}
+
+export interface DailyPcSearchTracker {
+  dayKey: string;
+  targetCount: 1 | 2;
+  usedCount: number;
+  lastSearchAt: number;
+}
+
+export interface ArtworkEntry {
+  id: string;
+  title: string;
+  explanation: string;
+  svg: string;
+  mood: string;
+  timeOfDay: TimeOfDay;
+  createdAt: number;
+  isCollaborative?: boolean;
+  hungOnWall?: boolean;
+  inspiredBy?: string;
+  memoryCategory?: MemoryTopicCategory;
+}
+
+export interface DiscoveryEntry {
+  id: string;
+  topic: string;
+  learned: string;
+  traitKey: TraitKey;
+  traitDelta: number;
+  mood: string;
+  createdAt: number;
+  howItStarted?: string;
+  sourceCategory?: MemoryTopicCategory;
+  isAutonomous?: boolean;
+}
+
+export interface DiaryEntry {
+  id: string;
+  title: string;
+  content: string;
+  mood: string;
+  affinityAtTime: number;
+  createdAt: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: 'user' | 'pet';
+  text: string;
+  createdAt: number;
+}
+
+export interface WallRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type HouseTier = 0 | 1 | 2 | 3;
+
+export type HouseRoomId = 'main' | 'kitchen' | 'bedroom1' | 'bedroom2' | 'bathroom';
+
+export type FloorStyleId =
+  | 'taco'
+  | 'porcelanato'
+  | 'marmore'
+  | 'xadrez'
+  | 'cimento'
+  | 'carpete';
+
+export interface RoomFloorConfig {
+  style: FloorStyleId;
+  color: string;
+}
+
+export type HouseFloorMap = Record<HouseRoomId, RoomFloorConfig>;
+
+export interface HouseTierInfo {
+  tier: HouseTier;
+  name: string;
+  shortName: string;
+  price: number;
+  description: string;
+  unlockedRooms: HouseRoomId[];
+  areaLabel: string;
+}
+
+export interface FloorStyleInfo {
+  id: FloorStyleId;
+  name: string;
+  price: number;
+  comfortBonus: number;
+  description: string;
+  defaultColor: string;
+  swatches: string[];
+}
+
+export interface ZoneArea {
+  id: string;
+  roomId?: HouseRoomId;
+  label: string;
+  floor: 'wood-warm' | 'wood-cozy' | 'tile-kitchen' | 'tile-bathroom' | 'grass';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface FurnitureCatalogItem {
+  type: FurnitureType;
+  name: string;
+  shortName: string;
+  description: string;
+  radius: number;
+  price: number;
+  sellPrice?: number;
+}
+
+export interface WorkGig {
+  id: string;
+  title: string;
+  shiftHours: 2 | 4 | 8;
+  durationSec: number;
+  rewardCoins: number;
+  xpReward: number;
+  energyCost: number;
+  mentalCost: number;
+  healthDelta: number;
+  traitBoost: TraitKey;
+}
+
+export type QuickGigId = 'express_sort' | 'neighborhood_clean' | 'digital_freelance';
+
+export type InstrumentFamily = 'guitar' | 'keyboard' | 'drums';
+
+export type InventoryCategoryKey =
+  | 'moveis'
+  | 'construcao'
+  | 'alimentos'
+  | 'livros_instrumentos';
+
+export interface FloorVoucherItem {
+  id: string;
+  style: FloorStyleId;
+  color: string;
+  price: number;
+  purchasedAt: number;
+}
+
+export interface BookChapter {
+  chapterNumber: number;
+  title: string;
+  excerpt: string;
+  question: string;
+  options: [string, string, string];
+  correctIndex: 0 | 1 | 2;
+}
+
+export interface BookDefinition {
+  id: string;
+  title: string;
+  categoryLabel: string;
+  skillKey: SkillKey;
+  careerXpBonus: number;
+  price: number;
+  emoji: string;
+  description: string;
+  chapters: BookChapter[];
+}
+
+export interface BookProgressEntry {
+  owned: boolean;
+  chaptersRead: number;
+  nextReadAt: number;
+  completedAt?: number;
+}
+
+export interface AchievementDefinition {
+  id: string;
+  title: string;
+  description: string;
+  emoji: string;
+  categoryLabel: string;
+  rewardCoins: number;
+  rewardHappiness: number;
+}
+
+export type AchievementUnlockMap = Record<string, number>;
+
+export type QueuedActionKind =
+  | 'use_toilet'
+  | 'take_bath'
+  | 'sleep_bed'
+  | 'wash_hands'
+  | 'wash_dishes'
+  | 'open_fridge'
+  | 'serve_food'
+  | 'serve_delivery'
+  | 'cook_stove'
+  | 'cook_stove_recipe'
+  | 'water_plot'
+  | 'harvest_plot'
+  | 'plant_plot_picker'
+  | 'plant_plot_seed'
+  | 'water_indoor_pot'
+  | 'pc_research'
+  | 'watch_tv'
+  | 'watch_tv_channel'
+  | 'play_instrument_solo'
+  | 'play_instrument_rhythm'
+  | 'open_bookshelf'
+  | 'open_easel'
+  | 'paint_collab'
+  | 'paint_solo'
+  | 'open_diary'
+  | 'play_ball_penalty'
+  | 'play_basketball'
+  | 'play_arcade'
+  | 'open_lake'
+  | 'lake_fish'
+  | 'lake_swim'
+  | 'repair_furniture'
+  | 'clean_furniture'
+  | 'clean_mess'
+  | 'city_gate';
+
+export interface QueuedActionItem {
+  id: string;
+  kind: QueuedActionKind;
+  label: string;
+  emoji: string;
+  targetPoint: Vec2;
+  furnitureId?: string;
+  plotId?: string;
+  messId?: string;
+  sleepMode?: 'nap' | 'deep';
+  bathMode?: 'quick' | 'relax' | 'tub';
+  seedType?: SeedType;
+  foodId?: FoodItemId;
+  deliveryId?: 'delivery_snack' | 'delivery_pizza' | 'delivery_marmita';
+  recipeId?: RecipeId;
+  tvChannel?: TvChannelId;
+  bookId?: string;
+  preApproved?: boolean;
+  repairMode?: 'choice' | 'minigame';
+  phase: 'walking' | 'acting';
+  createdAt: number;
+}
+
+
