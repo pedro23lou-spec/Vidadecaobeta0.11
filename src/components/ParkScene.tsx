@@ -11,8 +11,11 @@ import {
   isVendorOnCartSchedule,
   WEEKDAY_SHORT_PT,
 } from '../services/cityResidents';
-import { drawPetCharacter, type PetMoodEmotion } from '../world/canvasRenderer';
-import { drawHumanResident } from '../world/humanRenderer';
+import {
+  drawPetCharacter,
+  drawPetResident,
+  type PetMoodEmotion,
+} from '../world/canvasRenderer';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
 import { ParkResidentModal } from './ParkResidentModal';
 
@@ -271,6 +274,8 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
         pauseSec: number;
         walkCycle: number;
         isMoving: boolean;
+        lookX: number;
+        lookY: number;
       }
     >
   >({});
@@ -393,12 +398,16 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             pauseSec: 1.5,
             walkCycle: 0,
             isMoving: false,
+            lookX: 0,
+            lookY: 0.35,
           };
           strollStateRef.current[res.id] = st;
         }
         if (st.pauseSec > 0) {
           st.pauseSec = Math.max(0, st.pauseSec - dt);
           st.isMoving = false;
+          st.lookX *= 0.9;
+          st.lookY = 0.35;
         } else {
           const wp = STROLL_WAYPOINTS[st.targetIdx % STROLL_WAYPOINTS.length];
           const sdx = wp.x - st.x;
@@ -414,6 +423,8 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             st.y += (sdy / sdist) * step;
             st.walkCycle += dt * 5.2;
             st.isMoving = true;
+            st.lookX = (sdx / sdist) * 0.7;
+            st.lookY = Math.max(0.15, (sdy / sdist) * 0.45);
           }
         }
       });
@@ -675,17 +686,18 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
 
             // Vendor stands behind/beside cart when on duty
             if (vendor && onDuty) {
-              drawHumanResident({
+              drawPetResident({
                 ctx,
                 x: cartX + 2,
                 y: cartY - 18,
-                gender: vendor.gender,
                 appearance: vendor.appearance,
                 isVendorOnDuty: true,
                 timeSec,
                 scale: 0.98,
                 isHighlighted: propsRef.current.selectedResidentId === vendor.id,
                 highlightColor: '#EC4899',
+                lookX: 0,
+                lookY: 0.35,
               });
             }
 
@@ -784,13 +796,13 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
               ctx.strokeStyle = '#F472B6';
               ctx.lineWidth = 1.4;
               ctx.beginPath();
-              ctx.roundRect(cartX - tw / 2, cartY - 72, tw, 18, 8);
+              ctx.roundRect(cartX - tw / 2, cartY - 76, tw, 18, 8);
               ctx.fill();
               ctx.stroke();
               ctx.fillStyle = '#831843';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText(tag, cartX, cartY - 63);
+              ctx.fillText(tag, cartX, cartY - 67);
               ctx.restore();
             }
           }
@@ -799,11 +811,10 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
           for (const stroller of propsRef.current.strollingResidents) {
             const st = strollStateRef.current[stroller.id];
             if (!st) continue;
-            drawHumanResident({
+            drawPetResident({
               ctx,
               x: st.x,
               y: st.y,
-              gender: stroller.gender,
               appearance: stroller.appearance,
               isVendorOnDuty: false,
               timeSec,
@@ -812,6 +823,8 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
               scale: 1,
               isHighlighted: propsRef.current.selectedResidentId === stroller.id,
               highlightColor: '#059669',
+              lookX: st.lookX,
+              lookY: st.lookY,
             });
 
             // Name tag above resident
@@ -823,13 +836,13 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             ctx.strokeStyle = '#10B981';
             ctx.lineWidth = 1.3;
             ctx.beginPath();
-            ctx.roundRect(st.x - lw / 2, st.y - 48, lw, 17, 8);
+            ctx.roundRect(st.x - lw / 2, st.y - 52, lw, 17, 8);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = '#065F46';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(label, st.x, st.y - 39.5);
+            ctx.fillText(label, st.x, st.y - 43.5);
             ctx.restore();
           }
 

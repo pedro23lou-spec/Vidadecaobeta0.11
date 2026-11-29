@@ -12,7 +12,7 @@ import {
   ICE_CREAM_MENU,
   WEEKDAY_NAMES_PT,
 } from '../services/cityResidents';
-import { drawHumanResident } from '../world/humanRenderer';
+import { drawPetResident } from '../world/canvasRenderer';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
 
 interface ResidentPortraitProps {
@@ -42,15 +42,17 @@ const ResidentPortrait: React.FC<ResidentPortraitProps> = ({
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, size, size);
-    drawHumanResident({
+    const portraitScale = (size / 60) * 0.89;
+    drawPetResident({
       ctx,
       x: size / 2,
-      y: size * 0.62,
-      gender: resident.gender,
+      y: size * 0.59,
       appearance: resident.appearance,
       isVendorOnDuty,
       timeSec: 0.4,
-      scale: 1.28,
+      scale: portraitScale,
+      lookX: 0,
+      lookY: 0.35,
     });
     ctx.restore();
   }, [resident, isVendorOnDuty, size]);
@@ -269,7 +271,7 @@ export const ParkResidentModal: React.FC<ParkResidentModalProps> = ({
                   {resident.name}
                 </h2>
                 <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-[#E9E0D1] text-[#4C4239]">
-                  {resident.gender === 'feminino' ? 'Moradora' : 'Morador'}
+                  🐾 {resident.appearance.speciesLabel} · {resident.gender === 'feminino' ? 'Vizinha' : 'Vizinho'}
                 </span>
                 {resident.role === 'sorveteiro' && (
                   <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-pink-100 text-pink-800 border border-pink-200">

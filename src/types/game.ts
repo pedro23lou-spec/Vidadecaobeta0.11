@@ -801,24 +801,66 @@ export type ResidentLocationStatus =
 
 export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type ResidentHairStyle =
-  | 'short_classic'
-  | 'curly_crop'
-  | 'spiky'
-  | 'long_wave'
-  | 'bob_cut'
-  | 'ponytail';
+export type PetResidentSpecies =
+  | 'dog_floppy'
+  | 'dog_perky'
+  | 'cat'
+  | 'rabbit'
+  | 'fox'
+  | 'bear'
+  | 'panda'
+  | 'hamster'
+  | 'raccoon'
+  | 'capybara'
+  | 'owl'
+  | 'duck_bird'
+  | 'turtle'
+  | 'axolotl'
+  | 'mini_dragon'
+  | 'magic_creature';
 
-export type ResidentAccessory = 'none' | 'glasses' | 'cap' | 'bow' | 'mustache';
+export type PetResidentEarTrait =
+  | 'default'
+  | 'spotted'
+  | 'striped'
+  | 'tufted'
+  | 'starry'
+  | 'fluffy';
+
+export type PetResidentAccessory =
+  | 'none'
+  | 'apron'
+  | 'glasses'
+  | 'bow'
+  | 'cap'
+  | 'scarf'
+  | 'ribbon';
 
 export interface CityResidentAppearance {
-  skinTone: string;
-  hairColor: string;
-  hairStyle: ResidentHairStyle;
-  shirtColor: string;
-  pantsColor: string;
-  shoeColor: string;
-  accessory: ResidentAccessory;
+  catalogId: string;
+  species: PetResidentSpecies;
+  speciesLabel: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  eyeColor: string;
+  earTrait: PetResidentEarTrait;
+  accessory: PetResidentAccessory;
+  apronColor?: string;
+}
+
+export interface PetResidentCatalogEntry {
+  id: string;
+  name: string;
+  gender: ResidentGender;
+  species: PetResidentSpecies;
+  speciesLabel: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  eyeColor: string;
+  earTrait: PetResidentEarTrait;
+  accessory: PetResidentAccessory;
   apronColor?: string;
 }
 
@@ -891,3 +933,4 @@ export interface IceCreamMenuItem {
   affinityGain: number;
   description: string;
 }
+

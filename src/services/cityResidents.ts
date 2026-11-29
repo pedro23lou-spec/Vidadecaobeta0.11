@@ -6,9 +6,11 @@ import type {
   CityResidentsSaveState,
   IceCreamMenuItem,
   IceCreamMenuItemId,
-  ResidentAccessory,
+  PetResidentAccessory,
+  PetResidentCatalogEntry,
+  PetResidentEarTrait,
+  PetResidentSpecies,
   ResidentGender,
-  ResidentHairStyle,
   ResidentLocationStatus,
   ResidentRole,
   WeekdayIndex,
@@ -111,54 +113,140 @@ export const ICE_CREAM_CATALOG: Record<IceCreamMenuItemId, IceCreamMenuItem> =
     {} as Record<IceCreamMenuItemId, IceCreamMenuItem>
   );
 
-const MALE_NAMES = [
-  'Lucas',
-  'Rafael',
-  'Bruno',
-  'Tiago',
-  'Mateus',
-  'Gustavo',
-  'Daniel',
-  'Henrique',
-  'Caio',
-  'Eduardo',
-  'Felipe',
-  'Vinícius',
+// ============================================================================
+// CATÁLOGO DE 50 VARIAÇÕES DE ANIMAIS & SERES PETS (ZERO HUMANOS)
+// ============================================================================
+
+export const PET_SPECIES_LABELS: Record<PetResidentSpecies, string> = {
+  dog_floppy: 'Cãozinho Orelha Caída',
+  dog_perky: 'Cãozinho Orelha em Pé',
+  cat: 'Gatinho',
+  rabbit: 'Coelhinho',
+  fox: 'Raposinha',
+  bear: 'Ursinho',
+  panda: 'Pandinha',
+  hamster: 'Hamster',
+  raccoon: 'Guaxinim',
+  capybara: 'Capivara',
+  owl: 'Corujinha',
+  duck_bird: 'Passarinho',
+  turtle: 'Tartaruguita',
+  axolotl: 'Axolote',
+  mini_dragon: 'Mini Dragão',
+  magic_creature: 'Ser Mágico',
+};
+
+const VALID_PET_SPECIES = new Set<PetResidentSpecies>(
+  Object.keys(PET_SPECIES_LABELS) as PetResidentSpecies[]
+);
+const VALID_EAR_TRAITS = new Set<PetResidentEarTrait>([
+  'default',
+  'spotted',
+  'striped',
+  'tufted',
+  'starry',
+  'fluffy',
+]);
+const VALID_ACCESSORIES = new Set<PetResidentAccessory>([
+  'none',
+  'apron',
+  'glasses',
+  'bow',
+  'cap',
+  'scarf',
+  'ribbon',
+]);
+
+export const PET_RESIDENT_CATALOG: PetResidentCatalogEntry[] = [
+  // 1..5 Cães Orelha Caída
+  { id: 'pet_01', name: 'Biscoito', gender: 'masculino', species: 'dog_floppy', speciesLabel: 'Cãozinho Caramelo', primaryColor: '#D99B52', secondaryColor: '#FDE6C4', accentColor: '#92400E', eyeColor: '#1E140E', earTrait: 'default', accessory: 'scarf', apronColor: '#FEF3C7' },
+  { id: 'pet_02', name: 'Paçoca', gender: 'masculino', species: 'dog_floppy', speciesLabel: 'Beagle Pintado', primaryColor: '#F5EFE6', secondaryColor: '#B45309', accentColor: '#78350F', eyeColor: '#291D16', earTrait: 'spotted', accessory: 'cap', apronColor: '#E0F2FE' },
+  { id: 'pet_03', name: 'Cacau', gender: 'feminino', species: 'dog_floppy', speciesLabel: 'Poodle Chocolate', primaryColor: '#8D5524', secondaryColor: '#EAD2B5', accentColor: '#F472B6', eyeColor: '#1E140E', earTrait: 'fluffy', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_04', name: 'Toby', gender: 'masculino', species: 'dog_floppy', speciesLabel: 'Spaniel Dourado', primaryColor: '#EAB308', secondaryColor: '#FEF9C3', accentColor: '#CA8A04', eyeColor: '#241911', earTrait: 'fluffy', accessory: 'glasses', apronColor: '#FEF3C7' },
+
+  // 5..8 Cães Orelha em Pé
+  { id: 'pet_05', name: 'Zeca', gender: 'masculino', species: 'dog_perky', speciesLabel: 'Shiba Alegre', primaryColor: '#EA8C3A', secondaryColor: '#FFF7ED', accentColor: '#DC2626', eyeColor: '#1E140E', earTrait: 'default', accessory: 'scarf', apronColor: '#E0F2FE' },
+  { id: 'pet_06', name: 'Apollo', gender: 'masculino', species: 'dog_perky', speciesLabel: 'Husky Polar', primaryColor: '#94A3B8', secondaryColor: '#F8FAFC', accentColor: '#38BDF8', eyeColor: '#0284C7', earTrait: 'striped', accessory: 'none', apronColor: '#FEF3C7' },
+  { id: 'pet_07', name: 'Amora', gender: 'feminino', species: 'dog_perky', speciesLabel: 'Corgi Fofa', primaryColor: '#F59E0B', secondaryColor: '#FFFBEB', accentColor: '#EC4899', eyeColor: '#1E140E', earTrait: 'default', accessory: 'ribbon', apronColor: '#FCE7F3' },
+  { id: 'pet_08', name: 'Rexy', gender: 'masculino', species: 'dog_perky', speciesLabel: 'Pastor Dourado', primaryColor: '#C28246', secondaryColor: '#F5DEC0', accentColor: '#475569', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'cap', apronColor: '#E0F2FE' },
+
+  // 9..13 Gatos
+  { id: 'pet_09', name: 'Mingau', gender: 'masculino', species: 'cat', speciesLabel: 'Gatinho Listrado', primaryColor: '#CBD5E1', secondaryColor: '#F8FAFC', accentColor: '#64748B', eyeColor: '#047857', earTrait: 'striped', accessory: 'glasses', apronColor: '#FEF3C7' },
+  { id: 'pet_10', name: 'Laranja', gender: 'masculino', species: 'cat', speciesLabel: 'Gatinho Tigrado', primaryColor: '#FB923C', secondaryColor: '#FFEDD5', accentColor: '#C2410C', eyeColor: '#1E140E', earTrait: 'striped', accessory: 'scarf', apronColor: '#E0F2FE' },
+  { id: 'pet_11', name: 'Mia', gender: 'feminino', species: 'cat', speciesLabel: 'Gatinha Siamês', primaryColor: '#F5E6D3', secondaryColor: '#785A46', accentColor: '#F472B6', eyeColor: '#0369A1', earTrait: 'default', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_12', name: 'Fumaça', gender: 'masculino', species: 'cat', speciesLabel: 'Gatinho Cinza', primaryColor: '#64748B', secondaryColor: '#E2E8F0', accentColor: '#FBBF24', eyeColor: '#D97706', earTrait: 'tufted', accessory: 'apron', apronColor: '#FEF3C7' },
+  { id: 'pet_13', name: 'Mel', gender: 'feminino', species: 'cat', speciesLabel: 'Gatinha Tricolor', primaryColor: '#FEF3C7', secondaryColor: '#F59E0B', accentColor: '#334155', eyeColor: '#15803D', earTrait: 'spotted', accessory: 'ribbon', apronColor: '#FCE7F3' },
+
+  // 14..17 Coelhos
+  { id: 'pet_14', name: 'Algodão', gender: 'masculino', species: 'rabbit', speciesLabel: 'Coelhinho Branco', primaryColor: '#F8FAFC', secondaryColor: '#FDE8EF', accentColor: '#F472B6', eyeColor: '#BE185D', earTrait: 'fluffy', accessory: 'scarf', apronColor: '#E0F2FE' },
+  { id: 'pet_15', name: 'Cenourinha', gender: 'feminino', species: 'rabbit', speciesLabel: 'Coelhinha Canela', primaryColor: '#D49A6A', secondaryColor: '#FFF5EB', accentColor: '#FB923C', eyeColor: '#1E140E', earTrait: 'default', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_16', name: 'Pompão', gender: 'masculino', species: 'rabbit', speciesLabel: 'Coelhinho Cinza', primaryColor: '#9CA3AF', secondaryColor: '#F3F4F6', accentColor: '#60A5FA', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'glasses', apronColor: '#FEF3C7' },
+  { id: 'pet_17', name: 'Jujuba', gender: 'feminino', species: 'rabbit', speciesLabel: 'Coelhinha Lavanda', primaryColor: '#DDD6FE', secondaryColor: '#F5F3FF', accentColor: '#A855F7', eyeColor: '#4C1D95', earTrait: 'fluffy', accessory: 'ribbon', apronColor: '#FCE7F3' },
+
+  // 18..20 Raposas
+  { id: 'pet_18', name: 'Foxy', gender: 'masculino', species: 'fox', speciesLabel: 'Raposinha Ruiva', primaryColor: '#EA580C', secondaryColor: '#FFF7ED', accentColor: '#292524', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'scarf', apronColor: '#FEF3C7' },
+  { id: 'pet_19', name: 'Rubi', gender: 'feminino', species: 'fox', speciesLabel: 'Raposinha Ártica', primaryColor: '#E2E8F0', secondaryColor: '#FFFFFF', accentColor: '#FB7185', eyeColor: '#0F172A', earTrait: 'fluffy', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_20', name: 'Canela', gender: 'masculino', species: 'fox', speciesLabel: 'Raposinha Dourada', primaryColor: '#D97706', secondaryColor: '#FEF3C7', accentColor: '#451A03', eyeColor: '#1E140E', earTrait: 'default', accessory: 'cap', apronColor: '#E0F2FE' },
+
+  // 21..23 Ursos
+  { id: 'pet_21', name: 'Barnabé', gender: 'masculino', species: 'bear', speciesLabel: 'Ursinho Pardo', primaryColor: '#9A6338', secondaryColor: '#E6C29F', accentColor: '#B45309', eyeColor: '#1E140E', earTrait: 'default', accessory: 'apron', apronColor: '#FEF3C7' },
+  { id: 'pet_22', name: 'Pudim', gender: 'masculino', species: 'bear', speciesLabel: 'Ursinho Mel', primaryColor: '#E5A95C', secondaryColor: '#FEF3C7', accentColor: '#059669', eyeColor: '#1E140E', earTrait: 'fluffy', accessory: 'scarf', apronColor: '#E0F2FE' },
+  { id: 'pet_23', name: 'Nina', gender: 'feminino', species: 'bear', speciesLabel: 'Ursinha Polar', primaryColor: '#F1F5F9', secondaryColor: '#FFFFFF', accentColor: '#F43F5E', eyeColor: '#1E293B', earTrait: 'default', accessory: 'ribbon', apronColor: '#FCE7F3' },
+
+  // 24..26 Pandas
+  { id: 'pet_24', name: 'Bambu', gender: 'masculino', species: 'panda', speciesLabel: 'Pandinha Clássico', primaryColor: '#F8FAFC', secondaryColor: '#1E293B', accentColor: '#22C55E', eyeColor: '#0F172A', earTrait: 'spotted', accessory: 'scarf', apronColor: '#FEF3C7' },
+  { id: 'pet_25', name: 'Mochi', gender: 'feminino', species: 'panda', speciesLabel: 'Pandinha Doce', primaryColor: '#FFFDF9', secondaryColor: '#334155', accentColor: '#EC4899', eyeColor: '#1E140E', earTrait: 'spotted', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_26', name: 'Kiko', gender: 'masculino', species: 'panda', speciesLabel: 'Panda Vermelho', primaryColor: '#C2410C', secondaryColor: '#7C2D12', accentColor: '#FED7AA', eyeColor: '#1E140E', earTrait: 'striped', accessory: 'glasses', apronColor: '#E0F2FE' },
+
+  // 27..29 Hamsters
+  { id: 'pet_27', name: 'Amendoim', gender: 'masculino', species: 'hamster', speciesLabel: 'Hamster Dourado', primaryColor: '#FBBF24', secondaryColor: '#FFFBEB', accentColor: '#EA580C', eyeColor: '#1E140E', earTrait: 'fluffy', accessory: 'cap', apronColor: '#FEF3C7' },
+  { id: 'pet_28', name: 'Pipoca', gender: 'feminino', species: 'hamster', speciesLabel: 'Hamster Creme', primaryColor: '#FDE68A', secondaryColor: '#FFFFFF', accentColor: '#F472B6', eyeColor: '#1E140E', earTrait: 'spotted', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_29', name: 'Bolinha', gender: 'masculino', species: 'hamster', speciesLabel: 'Hamster Cinza', primaryColor: '#94A3B8', secondaryColor: '#F1F5F9', accentColor: '#2563EB', eyeColor: '#0F172A', earTrait: 'default', accessory: 'glasses', apronColor: '#E0F2FE' },
+
+  // 30..32 Guaxinins
+  { id: 'pet_30', name: 'Bandido', gender: 'masculino', species: 'raccoon', speciesLabel: 'Guaxinim Travesso', primaryColor: '#94A3B8', secondaryColor: '#E2E8F0', accentColor: '#1E293B', eyeColor: '#0F172A', earTrait: 'striped', accessory: 'scarf', apronColor: '#FEF3C7' },
+  { id: 'pet_31', name: 'Risca', gender: 'feminino', species: 'raccoon', speciesLabel: 'Guaxinim Prata', primaryColor: '#CBD5E1', secondaryColor: '#F8FAFC', accentColor: '#334155', eyeColor: '#1E140E', earTrait: 'striped', accessory: 'ribbon', apronColor: '#FCE7F3' },
+  { id: 'pet_32', name: 'Teco', gender: 'masculino', species: 'raccoon', speciesLabel: 'Guaxinim Marrom', primaryColor: '#A88B73', secondaryColor: '#F5EBE0', accentColor: '#3E2723', eyeColor: '#1E140E', earTrait: 'striped', accessory: 'cap', apronColor: '#E0F2FE' },
+
+  // 33..35 Capivaras
+  { id: 'pet_33', name: 'Capi', gender: 'masculino', species: 'capybara', speciesLabel: 'Capivara Zen', primaryColor: '#A67B5B', secondaryColor: '#D9B99B', accentColor: '#654321', eyeColor: '#1E140E', earTrait: 'default', accessory: 'glasses', apronColor: '#FEF3C7' },
+  { id: 'pet_34', name: 'Tangerina', gender: 'feminino', species: 'capybara', speciesLabel: 'Capivara Laranja', primaryColor: '#B8835B', secondaryColor: '#F0D5B8', accentColor: '#F97316', eyeColor: '#1E140E', earTrait: 'default', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_35', name: 'Bento', gender: 'masculino', species: 'capybara', speciesLabel: 'Capivara Cacau', primaryColor: '#8B5E3C', secondaryColor: '#D2B48C', accentColor: '#10B981', eyeColor: '#1E140E', earTrait: 'fluffy', accessory: 'scarf', apronColor: '#E0F2FE' },
+
+  // 36..38 Corujinhas
+  { id: 'pet_36', name: 'Sabino', gender: 'masculino', species: 'owl', speciesLabel: 'Corujinha Sábia', primaryColor: '#8D6E63', secondaryColor: '#EFEBE9', accentColor: '#F59E0B', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'glasses', apronColor: '#FEF3C7' },
+  { id: 'pet_37', name: 'Aurora', gender: 'feminino', species: 'owl', speciesLabel: 'Corujinha das Neves', primaryColor: '#E2E8F0', secondaryColor: '#FFFFFF', accentColor: '#F472B6', eyeColor: '#0369A1', earTrait: 'tufted', accessory: 'ribbon', apronColor: '#FCE7F3' },
+  { id: 'pet_38', name: 'Noctis', gender: 'masculino', species: 'owl', speciesLabel: 'Corujinha Noturna', primaryColor: '#6366F1', secondaryColor: '#E0E7FF', accentColor: '#FBBF24', eyeColor: '#1E1B4B', earTrait: 'starry', accessory: 'none', apronColor: '#E0F2FE' },
+
+  // 39..41 Passarinhos / Patinhos
+  { id: 'pet_39', name: 'Piu', gender: 'masculino', species: 'duck_bird', speciesLabel: 'Patinho Sol', primaryColor: '#FACC15', secondaryColor: '#FEF9C3', accentColor: '#F97316', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'cap', apronColor: '#FEF3C7' },
+  { id: 'pet_40', name: 'Celeste', gender: 'feminino', species: 'duck_bird', speciesLabel: 'Passarinha Azul', primaryColor: '#60A5FA', secondaryColor: '#EFF6FF', accentColor: '#F59E0B', eyeColor: '#0F172A', earTrait: 'tufted', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_41', name: 'Kiwi', gender: 'masculino', species: 'duck_bird', speciesLabel: 'Periquito Verde', primaryColor: '#4ADE80', secondaryColor: '#DCFCE7', accentColor: '#FBBF24', eyeColor: '#1E140E', earTrait: 'default', accessory: 'scarf', apronColor: '#E0F2FE' },
+
+  // 42..44 Tartaruguitas
+  { id: 'pet_42', name: 'Casquinho', gender: 'masculino', species: 'turtle', speciesLabel: 'Tartaruguita Verde', primaryColor: '#4ADE80', secondaryColor: '#86EFAC', accentColor: '#15803D', eyeColor: '#1E140E', earTrait: 'spotted', accessory: 'glasses', apronColor: '#FEF3C7' },
+  { id: 'pet_43', name: 'Coral', gender: 'feminino', species: 'turtle', speciesLabel: 'Tartaruguita Marinha', primaryColor: '#2DD4BF', secondaryColor: '#CCFBF1', accentColor: '#0F766E', eyeColor: '#0F172A', earTrait: 'starry', accessory: 'ribbon', apronColor: '#FCE7F3' },
+  { id: 'pet_44', name: 'musgo', gender: 'masculino', species: 'turtle', speciesLabel: 'Tartaruguita Oliva', primaryColor: '#84CC16', secondaryColor: '#ECFCCB', accentColor: '#4D7C0F', eyeColor: '#1E140E', earTrait: 'default', accessory: 'apron', apronColor: '#E0F2FE' },
+
+  // 45..46 Axolotes
+  { id: 'pet_45', name: 'Lótus', gender: 'feminino', species: 'axolotl', speciesLabel: 'Axolote Rosa', primaryColor: '#F9A8D4', secondaryColor: '#FCE7F3', accentColor: '#DB2777', eyeColor: '#1E140E', earTrait: 'fluffy', accessory: 'bow', apronColor: '#FCE7F3' },
+  { id: 'pet_46', name: 'Gota', gender: 'masculino', species: 'axolotl', speciesLabel: 'Axolote Celeste', primaryColor: '#7DD3FC', secondaryColor: '#E0F2FE', accentColor: '#0284C7', eyeColor: '#0F172A', earTrait: 'fluffy', accessory: 'scarf', apronColor: '#FEF3C7' },
+
+  // 47..48 Mini Dragões
+  { id: 'pet_47', name: 'Faísca', gender: 'masculino', species: 'mini_dragon', speciesLabel: 'Mini Dragão Rubro', primaryColor: '#F87171', secondaryColor: '#FEE2E2', accentColor: '#F59E0B', eyeColor: '#1E140E', earTrait: 'tufted', accessory: 'scarf', apronColor: '#FEF3C7' },
+  { id: 'pet_48', name: 'Esmeralda', gender: 'feminino', species: 'mini_dragon', speciesLabel: 'Mini Dragão Jade', primaryColor: '#34D399', secondaryColor: '#D1FAE5', accentColor: '#FBBF24', eyeColor: '#064E3B', earTrait: 'starry', accessory: 'ribbon', apronColor: '#FCE7F3' },
+
+  // 49..50 Seres Pets Mágicos
+  { id: 'pet_49', name: 'Cometa', gender: 'masculino', species: 'magic_creature', speciesLabel: 'Criaturinha Estelar', primaryColor: '#A78BFA', secondaryColor: '#EDE9FE', accentColor: '#FDE047', eyeColor: '#1E1B4B', earTrait: 'starry', accessory: 'none', apronColor: '#E0F2FE' },
+  { id: 'pet_50', name: 'Estrela', gender: 'feminino', species: 'magic_creature', speciesLabel: 'Fadinha Floral', primaryColor: '#F472B6', secondaryColor: '#FDF2F8', accentColor: '#FDE047', eyeColor: '#4C1D95', earTrait: 'starry', accessory: 'bow', apronColor: '#FCE7F3' },
 ];
 
-const FEMALE_NAMES = [
-  'Camila',
-  'Mariana',
-  'Beatriz',
-  'Larissa',
-  'Juliana',
-  'Helena',
-  'Sofia',
-  'Bianca',
-  'Clara',
-  'Fernanda',
-];
+// Normalize pet_44 name capitalization cleanly
+PET_RESIDENT_CATALOG[43].name = 'Musgo';
 
-const SKIN_TONES = ['#F9D5B8', '#F2BE99', '#D99B6C', '#A96D45', '#734429'];
-const HAIR_COLORS = ['#1F1B18', '#4A3121', '#7A4928', '#B87A3D', '#374151', '#7C2D12'];
-const SHIRT_COLORS = [
-  '#2563EB',
-  '#059669',
-  '#DC2626',
-  '#D97706',
-  '#7C3AED',
-  '#0891B2',
-  '#DB2777',
-  '#4F46E5',
-];
-const PANTS_COLORS = ['#1E293B', '#334155', '#3F3F46', '#78350F', '#1E3A8A'];
-const SHOE_COLORS = ['#111827', '#451A03', '#374151'];
-const APRON_COLORS = ['#FEF3C7', '#E0F2FE', '#FCE7F3'];
-
-const MALE_HAIRS: ResidentHairStyle[] = ['short_classic', 'curly_crop', 'spiky'];
-const FEMALE_HAIRS: ResidentHairStyle[] = ['long_wave', 'bob_cut', 'ponytail'];
-const MALE_ACCESSORIES: ResidentAccessory[] = ['none', 'glasses', 'cap', 'mustache', 'none'];
-const FEMALE_ACCESSORIES: ResidentAccessory[] = ['none', 'glasses', 'bow', 'none'];
+const CATALOG_BY_ID = new Map<string, PetResidentCatalogEntry>(
+  PET_RESIDENT_CATALOG.map((entry) => [entry.id, entry])
+);
 
 const OTHER_OCCUPATION_POOL = [
   'Atendente da Vila',
@@ -186,33 +274,51 @@ function pickDistinct<T>(arr: readonly T[], count: number): T[] {
   return pool.slice(0, count);
 }
 
-function randomAppearance(
-  gender: ResidentGender,
-  isVendor: boolean,
-  usedShirtColors: Set<string>,
-  usedSkinTones: Set<string>
+export function catalogEntryToAppearance(
+  entry: PetResidentCatalogEntry,
+  forceVendorApron = false
 ): CityResidentAppearance {
-  const availableSkins = SKIN_TONES.filter((s) => !usedSkinTones.has(s));
-  const skinTone = pickRandom(availableSkins.length > 0 ? availableSkins : SKIN_TONES);
-  usedSkinTones.add(skinTone);
-
-  const availableShirts = SHIRT_COLORS.filter((s) => !usedShirtColors.has(s));
-  const shirtColor = pickRandom(availableShirts.length > 0 ? availableShirts : SHIRT_COLORS);
-  usedShirtColors.add(shirtColor);
-
-  const hairStyle = pickRandom(gender === 'masculino' ? MALE_HAIRS : FEMALE_HAIRS);
-  const accessory = pickRandom(gender === 'masculino' ? MALE_ACCESSORIES : FEMALE_ACCESSORIES);
-
   return {
-    skinTone,
-    hairColor: pickRandom(HAIR_COLORS),
-    hairStyle,
-    shirtColor,
-    pantsColor: pickRandom(PANTS_COLORS),
-    shoeColor: pickRandom(SHOE_COLORS),
-    accessory,
-    apronColor: isVendor ? pickRandom(APRON_COLORS) : undefined,
+    catalogId: entry.id,
+    species: entry.species,
+    speciesLabel: entry.speciesLabel,
+    primaryColor: entry.primaryColor,
+    secondaryColor: entry.secondaryColor,
+    accentColor: entry.accentColor,
+    eyeColor: entry.eyeColor,
+    earTrait: entry.earTrait,
+    accessory: forceVendorApron && entry.accessory === 'none' ? 'apron' : entry.accessory,
+    apronColor: entry.apronColor ?? '#FEF3C7',
   };
+}
+
+/**
+ * Picks distinct random pet/animal variations from the 50-entry catalog
+ * (reusable for both the 3 initial Phase 1A residents and future 10-neighbor generation).
+ */
+export function pickCatalogEntriesForGenders(
+  genders: ResidentGender[],
+  excludeCatalogIds: Set<string> = new Set()
+): PetResidentCatalogEntry[] {
+  const usedIds = new Set<string>(excludeCatalogIds);
+  const chosen: PetResidentCatalogEntry[] = [];
+
+  for (const gender of genders) {
+    const candidates = PET_RESIDENT_CATALOG.filter(
+      (e) => e.gender === gender && !usedIds.has(e.id)
+    );
+    const fallbackPool =
+      candidates.length > 0
+        ? candidates
+        : PET_RESIDENT_CATALOG.filter((e) => !usedIds.has(e.id));
+    const entry = pickRandom(
+      fallbackPool.length > 0 ? fallbackPool : PET_RESIDENT_CATALOG
+    );
+    usedIds.add(entry.id);
+    chosen.push(entry);
+  }
+
+  return chosen;
 }
 
 export function getWindowIdForTime(nowMs: number = Date.now()): number {
@@ -255,34 +361,28 @@ function createInitialParkRoll(
 export function generateCityResidentsState(
   nowMs: number = Date.now()
 ): CityResidentsSaveState {
-  const maleNames = pickDistinct(MALE_NAMES, 2);
-  const femaleName = pickRandom(FEMALE_NAMES);
+  const pickedEntries = pickCatalogEntriesForGenders([
+    'masculino',
+    'masculino',
+    'feminino',
+  ]);
   const daysOff = pickDistinct<WeekdayIndex>([0, 1, 2, 3, 4, 5, 6], 3);
   const vendorIndex = Math.floor(Math.random() * 3); // 0, 1 ou 2 aleatório
   const houses = pickDistinct(FUTURE_HOUSE_IDS, 3);
   const occupations = pickDistinct(OTHER_OCCUPATION_POOL, 3);
 
-  const specs: Array<{ name: string; gender: ResidentGender }> = [
-    { name: maleNames[0], gender: 'masculino' },
-    { name: maleNames[1], gender: 'masculino' },
-    { name: femaleName, gender: 'feminino' },
-  ];
-
-  const usedShirts = new Set<string>();
-  const usedSkins = new Set<string>();
-
-  const list = specs.map((spec, idx): CityResident => {
+  const list = pickedEntries.map((entry, idx): CityResident => {
     const isVendor = idx === vendorIndex;
     const role: ResidentRole = isVendor ? 'sorveteiro' : 'morador';
     const dayOffWeekday = daysOff[idx];
 
     return {
       id: `resident-${idx + 1}-${nowMs.toString(36)}`,
-      name: spec.name,
-      gender: spec.gender,
+      name: entry.name,
+      gender: entry.gender,
       role,
       dayOffWeekday,
-      appearance: randomAppearance(spec.gender, isVendor, usedShirts, usedSkins),
+      appearance: catalogEntryToAppearance(entry, isVendor),
       hasMet: false,
       greetCount: 0,
       iceCreamsBought: 0,
@@ -319,14 +419,36 @@ function clampAxis(val: unknown): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
+function isValidPetAppearance(rawApp: unknown): rawApp is CityResidentAppearance {
+  if (!rawApp || typeof rawApp !== 'object') return false;
+  const app = rawApp as Partial<CityResidentAppearance>;
+  // Legacy human appearances had skinTone / hairStyle and no valid species
+  if (
+    typeof (rawApp as { skinTone?: unknown }).skinTone === 'string' ||
+    typeof (rawApp as { hairStyle?: unknown }).hairStyle === 'string'
+  ) {
+    return false;
+  }
+  return (
+    typeof app.species === 'string' &&
+    VALID_PET_SPECIES.has(app.species) &&
+    typeof app.primaryColor === 'string' &&
+    typeof app.secondaryColor === 'string' &&
+    typeof app.accentColor === 'string' &&
+    typeof app.eyeColor === 'string'
+  );
+}
+
 function sanitizeResident(
   raw: unknown,
   fallbackIndex: number,
-  nowMs: number
-): CityResident | null {
+  nowMs: number,
+  usedCatalogIds: Set<string>
+): { resident: CityResident; migratedFromLegacy: boolean } | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Partial<CityResident>;
   if (typeof obj.name !== 'string' || !obj.name.trim()) return null;
+
   const gender: ResidentGender =
     obj.gender === 'feminino' ? 'feminino' : 'masculino';
   const role: ResidentRole =
@@ -339,33 +461,44 @@ function sanitizeResident(
       ? (obj.dayOffWeekday as WeekdayIndex)
       : ((fallbackIndex * 2 + 1) % 7 as WeekdayIndex);
 
-  const app = obj.appearance;
-  const appearance: CityResidentAppearance =
-    app && typeof app === 'object'
-      ? {
-          skinTone: typeof app.skinTone === 'string' ? app.skinTone : SKIN_TONES[0],
-          hairColor: typeof app.hairColor === 'string' ? app.hairColor : HAIR_COLORS[0],
-          hairStyle:
-            typeof app.hairStyle === 'string'
-              ? (app.hairStyle as ResidentHairStyle)
-              : gender === 'feminino'
-                ? 'long_wave'
-                : 'short_classic',
-          shirtColor: typeof app.shirtColor === 'string' ? app.shirtColor : SHIRT_COLORS[0],
-          pantsColor: typeof app.pantsColor === 'string' ? app.pantsColor : PANTS_COLORS[0],
-          shoeColor: typeof app.shoeColor === 'string' ? app.shoeColor : SHOE_COLORS[0],
-          accessory:
-            typeof app.accessory === 'string'
-              ? (app.accessory as ResidentAccessory)
-              : 'none',
-          apronColor:
-            role === 'sorveteiro'
-              ? typeof app.apronColor === 'string'
-                ? app.apronColor
-                : APRON_COLORS[0]
-              : undefined,
-        }
-      : randomAppearance(gender, role === 'sorveteiro', new Set(), new Set());
+  let migratedFromLegacy = false;
+  let resolvedName = obj.name.trim();
+  let appearance: CityResidentAppearance;
+
+  if (isValidPetAppearance(obj.appearance)) {
+    const rawApp = obj.appearance;
+    const catEntry =
+      typeof rawApp.catalogId === 'string'
+        ? CATALOG_BY_ID.get(rawApp.catalogId)
+        : undefined;
+    const catalogId = catEntry ? catEntry.id : `pet_custom_${fallbackIndex + 1}`;
+    if (catEntry) usedCatalogIds.add(catEntry.id);
+    appearance = {
+      catalogId,
+      species: rawApp.species,
+      speciesLabel:
+        typeof rawApp.speciesLabel === 'string' && rawApp.speciesLabel
+          ? rawApp.speciesLabel
+          : PET_SPECIES_LABELS[rawApp.species],
+      primaryColor: rawApp.primaryColor,
+      secondaryColor: rawApp.secondaryColor,
+      accentColor: rawApp.accentColor,
+      eyeColor: rawApp.eyeColor,
+      earTrait: VALID_EAR_TRAITS.has(rawApp.earTrait) ? rawApp.earTrait : 'default',
+      accessory: VALID_ACCESSORIES.has(rawApp.accessory) ? rawApp.accessory : 'none',
+      apronColor:
+        typeof rawApp.apronColor === 'string'
+          ? rawApp.apronColor
+          : '#FEF3C7',
+    };
+  } else {
+    // Automatic migration of legacy human resident into a 50-catalog animal/pet variation
+    migratedFromLegacy = true;
+    const [picked] = pickCatalogEntriesForGenders([gender], usedCatalogIds);
+    usedCatalogIds.add(picked.id);
+    appearance = catalogEntryToAppearance(picked, role === 'sorveteiro');
+    resolvedName = picked.name;
+  }
 
   const currentWindowId = getWindowIdForTime(nowMs);
   const rawRoll = obj.parkRoll;
@@ -404,65 +537,68 @@ function sanitizeResident(
     : [];
 
   return {
-    id:
-      typeof obj.id === 'string' && obj.id
-        ? obj.id
-        : `resident-${fallbackIndex + 1}-${nowMs.toString(36)}`,
-    name: obj.name.trim(),
-    gender,
-    role,
-    dayOffWeekday,
-    appearance,
-    hasMet: Boolean(obj.hasMet),
-    firstMetAt:
-      typeof obj.firstMetAt === 'number' && Number.isFinite(obj.firstMetAt)
-        ? obj.firstMetAt
-        : undefined,
-    lastGreetedAt:
-      typeof obj.lastGreetedAt === 'number' && Number.isFinite(obj.lastGreetedAt)
-        ? obj.lastGreetedAt
-        : undefined,
-    greetCount:
-      typeof obj.greetCount === 'number' && Number.isFinite(obj.greetCount)
-        ? Math.max(0, Math.floor(obj.greetCount))
-        : 0,
-    iceCreamsBought:
-      typeof obj.iceCreamsBought === 'number' && Number.isFinite(obj.iceCreamsBought)
-        ? Math.max(0, Math.floor(obj.iceCreamsBought))
-        : 0,
-    relationship: {
-      friendship: clampAxis(obj.relationship?.friendship),
-      trust: clampAxis(obj.relationship?.trust),
-      sympathy: clampAxis(obj.relationship?.sympathy),
+    migratedFromLegacy,
+    resident: {
+      id:
+        typeof obj.id === 'string' && obj.id
+          ? obj.id
+          : `resident-${fallbackIndex + 1}-${nowMs.toString(36)}`,
+      name: resolvedName,
+      gender,
+      role,
+      dayOffWeekday,
+      appearance,
+      hasMet: Boolean(obj.hasMet),
+      firstMetAt:
+        typeof obj.firstMetAt === 'number' && Number.isFinite(obj.firstMetAt)
+          ? obj.firstMetAt
+          : undefined,
+      lastGreetedAt:
+        typeof obj.lastGreetedAt === 'number' && Number.isFinite(obj.lastGreetedAt)
+          ? obj.lastGreetedAt
+          : undefined,
+      greetCount:
+        typeof obj.greetCount === 'number' && Number.isFinite(obj.greetCount)
+          ? Math.max(0, Math.floor(obj.greetCount))
+          : 0,
+      iceCreamsBought:
+        typeof obj.iceCreamsBought === 'number' && Number.isFinite(obj.iceCreamsBought)
+          ? Math.max(0, Math.floor(obj.iceCreamsBought))
+          : 0,
+      relationship: {
+        friendship: clampAxis(obj.relationship?.friendship),
+        trust: clampAxis(obj.relationship?.trust),
+        sympathy: clampAxis(obj.relationship?.sympathy),
+      },
+      interactionHistory: history,
+      parkRoll,
+      futureHomeHouseId:
+        typeof obj.futureHomeHouseId === 'string' && obj.futureHomeHouseId
+          ? obj.futureHomeHouseId
+          : FUTURE_HOUSE_IDS[fallbackIndex % FUTURE_HOUSE_IDS.length],
+      futureJobMeta:
+        obj.futureJobMeta && typeof obj.futureJobMeta === 'object'
+          ? {
+              occupationLabel:
+                typeof obj.futureJobMeta.occupationLabel === 'string' &&
+                obj.futureJobMeta.occupationLabel
+                  ? obj.futureJobMeta.occupationLabel
+                  : role === 'sorveteiro'
+                    ? 'Sorveteiro do Parque'
+                    : 'Morador do Bairro',
+              canOfferPartTimeGig: Boolean(obj.futureJobMeta.canOfferPartTimeGig),
+              gigId:
+                typeof obj.futureJobMeta.gigId === 'string'
+                  ? obj.futureJobMeta.gigId
+                  : undefined,
+            }
+          : {
+              occupationLabel:
+                role === 'sorveteiro' ? 'Sorveteiro do Parque' : 'Morador do Bairro',
+              canOfferPartTimeGig: role === 'sorveteiro',
+              gigId: role === 'sorveteiro' ? ICE_CREAM_CART_META.futureGigReady.gigId : undefined,
+            },
     },
-    interactionHistory: history,
-    parkRoll,
-    futureHomeHouseId:
-      typeof obj.futureHomeHouseId === 'string' && obj.futureHomeHouseId
-        ? obj.futureHomeHouseId
-        : FUTURE_HOUSE_IDS[fallbackIndex % FUTURE_HOUSE_IDS.length],
-    futureJobMeta:
-      obj.futureJobMeta && typeof obj.futureJobMeta === 'object'
-        ? {
-            occupationLabel:
-              typeof obj.futureJobMeta.occupationLabel === 'string' &&
-              obj.futureJobMeta.occupationLabel
-                ? obj.futureJobMeta.occupationLabel
-                : role === 'sorveteiro'
-                  ? 'Sorveteiro do Parque'
-                  : 'Morador do Bairro',
-            canOfferPartTimeGig: Boolean(obj.futureJobMeta.canOfferPartTimeGig),
-            gigId:
-              typeof obj.futureJobMeta.gigId === 'string'
-                ? obj.futureJobMeta.gigId
-                : undefined,
-          }
-        : {
-            occupationLabel:
-              role === 'sorveteiro' ? 'Sorveteiro do Parque' : 'Morador do Bairro',
-            canOfferPartTimeGig: role === 'sorveteiro',
-            gigId: role === 'sorveteiro' ? ICE_CREAM_CART_META.futureGigReady.gigId : undefined,
-          },
   };
 }
 
@@ -478,13 +614,26 @@ export function sanitizeCityResidentsState(
     return { state: generateCityResidentsState(nowMs), needsPersist: true };
   }
 
-  const parsed = obj.residents
-    .map((item, idx) => sanitizeResident(item, idx, nowMs))
-    .filter((item): item is CityResident => Boolean(item));
+  const usedCatalogIds = new Set<string>();
+  let anyMigrated = false;
 
-  if (parsed.length !== 3) {
+  const parsedResults = obj.residents
+    .map((item, idx) => sanitizeResident(item, idx, nowMs, usedCatalogIds))
+    .filter(
+      (
+        res
+      ): res is { resident: CityResident; migratedFromLegacy: boolean } =>
+        Boolean(res)
+    );
+
+  if (parsedResults.length !== 3) {
     return { state: generateCityResidentsState(nowMs), needsPersist: true };
   }
+
+  const parsed = parsedResults.map((r) => {
+    if (r.migratedFromLegacy) anyMigrated = true;
+    return r.resident;
+  });
 
   const maleCount = parsed.filter((r) => r.gender === 'masculino').length;
   const femaleCount = parsed.filter((r) => r.gender === 'feminino').length;
@@ -505,7 +654,7 @@ export function sanitizeCityResidentsState(
   const synced = syncCityResidentsWindows(base, nowMs);
   return {
     state: synced.nextState,
-    needsPersist: synced.changed,
+    needsPersist: anyMigrated || synced.changed,
   };
 }
 
@@ -594,7 +743,7 @@ export function getResidentStatusLabel(
     if (resident.role === 'sorveteiro') {
       return '🌳 Passeando no parque (fora do expediente do carrinho)';
     }
-    return '🚶 Passeando pelo Parque Municipal';
+    return '🐾 Passeando pelo Parque Municipal';
   }
   if (status === 'working') {
     return `💼 Em turno (${resident.futureJobMeta.occupationLabel})`;
@@ -649,7 +798,9 @@ export function applyResidentGreeting(
 
   const safePet = petName.trim() || 'seu pet';
   const roleLabel =
-    target.role === 'sorveteiro' ? 'sou quem cuida do carrinho de sorvetes daqui' : `moro aqui pelo bairro`;
+    target.role === 'sorveteiro'
+      ? 'sou quem cuida do carrinho de sorvetes daqui'
+      : 'moro aqui pelo bairro';
 
   const speechLine = isFirstContact
     ? `Prazer em conhecer vocês! Eu me chamo ${target.name} e ${roleLabel}. Que simpatia o ${safePet}!`

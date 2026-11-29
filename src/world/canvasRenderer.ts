@@ -1,5 +1,6 @@
 import type {
   ArtworkEntry,
+  CityResidentAppearance,
   FloorStyleId,
   FurnitureType,
   GardenPlot,
@@ -5556,4 +5557,656 @@ function drawScreenApproachOverlay(
 
   ctx.restore();
 }
+
+export interface DrawPetResidentOptions {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  appearance: CityResidentAppearance;
+  isVendorOnDuty?: boolean;
+  timeSec?: number;
+  walkCycle?: number;
+  isMoving?: boolean;
+  scale?: number;
+  isHighlighted?: boolean;
+  highlightColor?: string;
+  lookX?: number;
+  lookY?: number;
+}
+
+/**
+ * Cute 2D expressive renderer for the 50-variation animal & fantasy pet residents
+ * matching Pitoco's rounded cozy aesthetic (zero humans).
+ */
+export function drawPetResident({
+  ctx,
+  x,
+  y,
+  appearance,
+  isVendorOnDuty = false,
+  timeSec = 0,
+  walkCycle = 0,
+  isMoving = false,
+  scale = 1,
+  isHighlighted = false,
+  highlightColor = '#059669',
+  lookX = 0,
+  lookY = 0.35,
+}: DrawPetResidentOptions): void {
+  const {
+    species,
+    primaryColor,
+    secondaryColor,
+    accentColor,
+    eyeColor,
+    earTrait,
+    accessory,
+    apronColor,
+  } = appearance;
+
+  const isMagicFloat = species === 'magic_creature';
+  const bounceY = isMagicFloat
+    ? -2.5 + Math.sin(timeSec * 3.1) * 2.6
+    : isMoving
+      ? -Math.abs(Math.sin(walkCycle * 2)) * 4.5
+      : Math.sin(timeSec * 2.6) * 1.3;
+
+  const squashX = isMoving ? 1 + Math.cos(walkCycle * 2) * 0.045 : 1;
+  const squashY = isMoving ? 1 - Math.cos(walkCycle * 2) * 0.045 : 1;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Selection ring
+  if (isHighlighted) {
+    ctx.strokeStyle = highlightColor;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 17, 23, 9.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Dynamic ground shadow
+  const airLift = Math.max(0, -bounceY);
+  const shadowScale = Math.max(0.68, 1 - airLift * 0.03);
+  ctx.fillStyle = 'rgba(25, 18, 12, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 17, 19 * squashX * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(0, bounceY);
+  ctx.scale(squashX, squashY);
+
+  const wag = Math.sin(timeSec * (isMoving ? 10 : 4.2)) * 0.32;
+  const earBounce = isMoving ? Math.sin(walkCycle * 2 + 0.4) * 2.0 : 0;
+
+  // 1. Back features (tail / shell / wings)
+  if (species === 'mini_dragon') {
+    const flap = Math.sin(timeSec * (isMoving ? 14 : 4.5)) * 0.25;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 15, -2);
+      ctx.rotate(side * (-0.18 + flap));
+      ctx.fillStyle = accentColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(side * 15, -14, side * 20, -3);
+      ctx.quadraticCurveTo(side * 13, 3, side * 14, 8);
+      ctx.quadraticCurveTo(side * 6, 5, 0, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Dragon tail
+    ctx.save();
+    ctx.translate(15, 7);
+    ctx.rotate(wag);
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.quadraticCurveTo(10, -4, 14, -9);
+    ctx.quadraticCurveTo(12, 2, 0, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (species === 'owl' || species === 'duck_bird') {
+    const flap = Math.sin(timeSec * (isMoving ? 15 : 3.5)) * 0.24;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 17, 1);
+      ctx.rotate(side * (0.2 + flap));
+      ctx.fillStyle = species === 'owl' ? secondaryColor : primaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(side * 3, 2, 6, 10, side * -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (species === 'turtle') {
+    // Patterned domed shell behind body
+    ctx.save();
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 24.5, 19.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = secondaryColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 17, 13, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (species === 'fox' || species === 'raccoon') {
+    ctx.save();
+    ctx.translate(14, 7);
+    ctx.rotate(wag);
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(6, -1, 11, 6.5, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = species === 'fox' ? secondaryColor : accentColor;
+    ctx.beginPath();
+    ctx.ellipse(12, -3, 4.5, 4, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (species === 'cat' || species === 'dog_perky' || species === 'dog_floppy') {
+    ctx.save();
+    ctx.translate(15, 7);
+    ctx.rotate(wag);
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(8, -8, 10, -13);
+    ctx.stroke();
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  } else if (species === 'rabbit') {
+    ctx.fillStyle = secondaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(16, 8, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (species === 'axolotl') {
+    ctx.save();
+    ctx.translate(14, 7);
+    ctx.rotate(wag * 0.7);
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(7, 0, 10, 5, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. Ears / Horns / Gills / Antennas
+  if (species === 'rabbit') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 8.5, -18 + earBounce);
+      ctx.rotate(side * 0.14);
+      ctx.fillStyle = primaryColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 5.2, 13.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.ellipse(0, -7, 2.5, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (species === 'dog_floppy') {
+    // Drawn slightly later or peeking out from head sides
+  } else if (species === 'dog_perky' || species === 'cat' || species === 'fox' || species === 'raccoon') {
+    const earH = species === 'fox' ? -14 : -12;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 12, -15 + earBounce);
+      ctx.beginPath();
+      ctx.moveTo(-6, 5);
+      ctx.lineTo(side * 2.5, earH);
+      ctx.lineTo(7, 4);
+      ctx.closePath();
+      ctx.fillStyle = species === 'fox' && earTrait === 'tufted' ? accentColor : primaryColor;
+      ctx.fill();
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+      ctx.fillStyle = species === 'cat' ? accentColor : secondaryColor;
+      ctx.beginPath();
+      ctx.moveTo(-3, 3);
+      ctx.lineTo(side * 1.5, earH + 5);
+      ctx.lineTo(4, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (species === 'bear' || species === 'panda' || species === 'hamster' || species === 'capybara') {
+    const earRadius = species === 'hamster' ? 5.2 : species === 'capybara' ? 4.6 : 7;
+    const earColor = species === 'panda' ? secondaryColor : primaryColor;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 13.5, -14 + earBounce);
+      ctx.fillStyle = earColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, earRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = species === 'panda' ? primaryColor : secondaryColor;
+      ctx.beginPath();
+      ctx.arc(0, 0.4, earRadius * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (species === 'owl') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 11, -16 + earBounce);
+      ctx.fillStyle = accentColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-4, 3);
+      ctx.lineTo(side * 5, -9);
+      ctx.lineTo(5, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (species === 'duck_bird') {
+    ctx.save();
+    ctx.translate(0, -19 + earBounce);
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.ellipse(-2, -3, 3.2, 6, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(2.5, -2, 2.8, 5, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (species === 'axolotl') {
+    // 3 cute external gill fronds on each side
+    for (const side of [-1, 1]) {
+      for (const ang of [-0.45, 0, 0.45]) {
+        ctx.save();
+        ctx.translate(side * 18, -5 + earBounce * 0.5);
+        ctx.rotate(side * ang);
+        ctx.fillStyle = accentColor;
+        ctx.strokeStyle = '#3E2A1E';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(side * 5.5, 0, 6, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  } else if (species === 'mini_dragon') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 10, -16 + earBounce);
+      ctx.fillStyle = accentColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-4, 4);
+      ctx.quadraticCurveTo(side * 3, -10, side * 7, -12);
+      ctx.quadraticCurveTo(side * 5, -1, 4, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (species === 'magic_creature') {
+    const sway = Math.sin(timeSec * 4.2) * 1.8;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 8, -17 + earBounce);
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.lineTo(side * 4 + sway, -11);
+      ctx.stroke();
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(side * 4 + sway, -12, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 3. Main Cozy Pet Body
+  const bodyW =
+    species === 'hamster' || species === 'bear' || species === 'capybara'
+      ? 23.5
+      : species === 'turtle'
+        ? 19.5
+        : 21;
+  const bodyH = species === 'capybara' ? 18 : 19;
+
+  ctx.fillStyle = primaryColor;
+  ctx.strokeStyle = '#3E2A1E';
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, bodyW, bodyH, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Species markings / Belly patch
+  ctx.fillStyle = secondaryColor;
+  ctx.beginPath();
+  ctx.ellipse(0, 7, bodyW * 0.56, 8.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (earTrait === 'spotted' && species !== 'panda') {
+    ctx.fillStyle = secondaryColor;
+    ctx.beginPath();
+    ctx.arc(-11, -7, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Floppy dog ears drawn overlapping side cheeks
+  if (species === 'dog_floppy') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 19, -5 + earBounce * 0.6);
+      ctx.rotate(side * -0.18);
+      ctx.fillStyle = earTrait === 'spotted' ? secondaryColor : accentColor;
+      ctx.strokeStyle = '#3E2A1E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 5.5, 10.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 4. Cute Paws / Feet
+  const pawOffset = isMoving ? Math.sin(walkCycle * 2) * 3.6 : 0;
+  ctx.fillStyle = species === 'panda' ? secondaryColor : secondaryColor;
+  ctx.strokeStyle = '#3E2A1E';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  ctx.arc(-8.5, 15.5 + pawOffset, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(8.5, 15.5 - pawOffset, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 5. Apron / Scarf / Ribbon (torso layer)
+  if (isVendorOnDuty || accessory === 'apron') {
+    ctx.fillStyle = apronColor ?? '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.6;
+    drawRoundedRect(ctx, -11, 3, 22, 12, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    // Little ice cream cone emblem for vendor on duty
+    if (isVendorOnDuty) {
+      ctx.fillStyle = '#F472B6';
+      ctx.beginPath();
+      ctx.arc(0, 8.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (accessory === 'scarf') {
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, -14, 5, 28, 6.2, 3);
+    ctx.fill();
+    ctx.stroke();
+    drawRoundedRect(ctx, 4, 9, 6, 9, 2.2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === 'ribbon') {
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(-6, 3.5);
+    ctx.lineTo(-6, 10.5);
+    ctx.closePath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(6, 3.5);
+    ctx.lineTo(6, 10.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 7, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 6. Face, Masks & Expressions
+  const faceX = lookX * 3.5;
+  const faceY = lookY * 2.5;
+  const isBlinking = timeSec % 4.3 > 4.14;
+
+  // Panda eye patches or Raccoon mask
+  if (species === 'panda') {
+    ctx.fillStyle = secondaryColor;
+    ctx.beginPath();
+    ctx.ellipse(faceX - 6.8, faceY - 3, 4.6, 5.4, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(faceX + 6.8, faceY - 3, 4.6, 5.4, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (species === 'raccoon') {
+    ctx.fillStyle = accentColor;
+    drawRoundedRect(ctx, faceX - 13, faceY - 7, 26, 7.5, 3.8);
+    ctx.fill();
+  } else if (species === 'owl') {
+    ctx.fillStyle = secondaryColor;
+    ctx.beginPath();
+    ctx.arc(faceX - 6.5, faceY - 3, 5.5, 0, Math.PI * 2);
+    ctx.arc(faceX + 6.5, faceY - 3, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cheeks
+  ctx.fillStyle =
+    species === 'hamster' ? 'rgba(244, 114, 182, 0.45)' : 'rgba(244, 114, 182, 0.3)';
+  ctx.beginPath();
+  ctx.arc(faceX - 10.8, faceY + 2.2, species === 'hamster' ? 4.4 : 3.5, 0, Math.PI * 2);
+  ctx.arc(faceX + 10.8, faceY + 2.2, species === 'hamster' ? 4.4 : 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  const leftEyeX = faceX - 6.5;
+  const rightEyeX = faceX + 6.5;
+  const eyeY = faceY - 3.2;
+
+  if (isBlinking) {
+    ctx.strokeStyle = '#1E140E';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(leftEyeX - 2.6, eyeY);
+    ctx.lineTo(leftEyeX + 2.6, eyeY);
+    ctx.moveTo(rightEyeX - 2.6, eyeY);
+    ctx.lineTo(rightEyeX + 2.6, eyeY);
+    ctx.stroke();
+  } else if (species === 'capybara') {
+    // Serene chill capybara eyes
+    ctx.fillStyle = eyeColor;
+    ctx.beginPath();
+    ctx.ellipse(leftEyeX, eyeY, 2.4, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(rightEyeX, eyeY, 2.4, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = species === 'panda' || species === 'raccoon' ? '#FFFFFF' : eyeColor;
+    ctx.beginPath();
+    ctx.arc(leftEyeX, eyeY, 2.9, 0, Math.PI * 2);
+    ctx.arc(rightEyeX, eyeY, 2.9, 0, Math.PI * 2);
+    ctx.fill();
+    if (species === 'panda' || species === 'raccoon') {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(leftEyeX, eyeY, 1.8, 0, Math.PI * 2);
+      ctx.arc(rightEyeX, eyeY, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Cute eye glint
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(leftEyeX - 0.9, eyeY - 1, 1.0, 0, Math.PI * 2);
+    ctx.arc(rightEyeX - 0.9, eyeY - 1, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Snout / Beak / Mouth
+  if (species === 'owl' || species === 'duck_bird') {
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    if (species === 'duck_bird') {
+      ctx.ellipse(faceX, faceY + 2, 5.2, 2.6, 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(faceX - 3, faceY - 0.5);
+      ctx.lineTo(faceX + 3, faceY - 0.5);
+      ctx.lineTo(faceX, faceY + 3.6);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Soft muzzle for dogs/bears/capybara
+    if (
+      species === 'dog_floppy' ||
+      species === 'dog_perky' ||
+      species === 'bear' ||
+      species === 'capybara'
+    ) {
+      ctx.fillStyle = secondaryColor;
+      ctx.beginPath();
+      ctx.ellipse(faceX, faceY + 2.5, species === 'capybara' ? 7 : 5.5, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Cute little nose
+    ctx.fillStyle = species === 'rabbit' || species === 'axolotl' ? accentColor : '#3E2A1E';
+    ctx.beginPath();
+    ctx.ellipse(faceX, faceY + 0.6, 2.3, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Cute ":3" smile
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(faceX - 2.1, faceY + 2.6, 2.1, 0.1, Math.PI - 0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(faceX + 2.1, faceY + 2.6, 2.1, 0.1, Math.PI - 0.1);
+    ctx.stroke();
+  }
+
+  // Cat / Hamster whiskers
+  if (species === 'cat' || species === 'hamster') {
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.1;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(faceX + side * 8, faceY + 1);
+      ctx.lineTo(faceX + side * 14, faceY - 0.5);
+      ctx.moveTo(faceX + side * 8, faceY + 3);
+      ctx.lineTo(faceX + side * 14, faceY + 3.5);
+      ctx.stroke();
+    }
+  }
+
+  // Magic sparkle dots for fantasy creatures
+  if (species === 'magic_creature') {
+    ctx.fillStyle = accentColor;
+    const pulse = 0.65 + Math.sin(timeSec * 5) * 0.35;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(-18, -12, 2.1, 0, Math.PI * 2);
+    ctx.arc(19, -10, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // 7. Head Accessories (Glasses, Bow, Cap, Vendor Ice Cream Cap)
+  if (accessory === 'glasses') {
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(leftEyeX, eyeY, 4.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rightEyeX, eyeY, 4.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(leftEyeX + 4.4, eyeY);
+    ctx.lineTo(rightEyeX - 4.4, eyeY);
+    ctx.stroke();
+  }
+
+  if (isVendorOnDuty) {
+    // Ice cream vendor striped cap on top of head
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#DB2777';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-10, -24, 20, 7, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EC4899';
+    ctx.fillRect(-11, -18.5, 22, 3);
+  } else if (accessory === 'cap') {
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, -15, 11, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(0, -16, 13, 3.2);
+  } else if (accessory === 'bow') {
+    ctx.fillStyle = accentColor;
+    ctx.strokeStyle = '#3E2A1E';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(-10, -16, 3.6, 0, Math.PI * 2);
+    ctx.arc(-4.5, -16, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 
