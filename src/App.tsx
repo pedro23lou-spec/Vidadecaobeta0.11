@@ -12,6 +12,7 @@ import { CleaningMinigameModal } from './components/CleaningMinigameModal';
 import { CollaborativeCanvasModal } from './components/CollaborativeCanvasModal';
 import { CompanionCreatorModal } from './components/CompanionCreatorModal';
 import { CookingMinigameModal } from './components/CookingMinigameModal';
+import { DiaryLockpickMinigameModal } from './components/DiaryLockpickMinigameModal';
 import { DiaryModal, type DiaryViewPhase } from './components/DiaryModal';
 import { DishwashingMinigameModal } from './components/DishwashingMinigameModal';
 import { EaselModal } from './components/EaselModal';
@@ -55,10 +56,12 @@ import {
   DEFAULT_FRIDGE_INVENTORY,
   DELIVERY_CATALOG,
   type DeliveryItemId,
+  DIARY_LOCKPICK_COOLDOWN_MS,
   evaluateHouseBillState,
   evaluateMailboxState,
   FISHING_KIT_PRICE,
   FOOD_CATALOG,
+  formatLockpickCooldownRemaining,
   GARDENING_KIT_PRICE,
   generateDailyWishes,
   getActiveHappinessRewards,
@@ -355,6 +358,7 @@ const STORAGE_KEYS = {
   ARCADE_COOLDOWN_END: 'arcadeCooldownEndTime',
   GUITAR_COOLDOWN_END: 'guitarCooldownEndTime',
   ESPRESSO_COOLDOWN_END: 'espressoCooldownEndTime',
+  DIARY_LOCKPICK_COOLDOWN_END: 'diaryLockpickCooldownEndTime',
   FREE_WILL_STREAK: 'cantinho_freewill_streak_v1',
   UNLOCKED_ACCESSORIES: 'cantinho_unlocked_accessories_v1',
   FRIDGE_INVENTORY: 'cantinho_pet_fridge_inventory_v1',
@@ -1953,6 +1957,11 @@ export default function App() {
   const [espressoCooldownEndTime, setEspressoCooldownEndTime] = useState<number>(() =>
     loadStoredTimestamp(STORAGE_KEYS.ESPRESSO_COOLDOWN_END)
   );
+  const [diaryLockpickCooldownEndTime, setDiaryLockpickCooldownEndTime] = useState<number>(() =>
+    loadStoredTimestamp(STORAGE_KEYS.DIARY_LOCKPICK_COOLDOWN_END)
+  );
+  const diaryLockpickCooldownEndRef = useRef<number>(diaryLockpickCooldownEndTime);
+  diaryLockpickCooldownEndRef.current = diaryLockpickCooldownEndTime;
   const [quickGigCharges, setQuickGigCharges] = useState<QuickGigChargeState>(() =>
     readQuickGigCharges()
   );
@@ -2361,6 +2370,10 @@ export default function App() {
     furnitureId: string | null;
     phase: DiaryViewPhase;
   }>({ open: false, furnitureId: null, phase: 'choice' });
+  const [diaryLockpickOpen, setDiaryLockpickOpen] = useState(false);
+  const diaryLockpickOpenRef = useRef(false);
+  diaryLockpickOpenRef.current = diaryLockpickOpen;
+  const [diaryLockpickLastFailed, setDiaryLockpickLastFailed] = useState(false);
   const [diaryCaughtLoss, setDiaryCaughtLoss] = useState(15);
   const [diaryCaughtApproaching, setDiaryCaughtApproaching] = useState(false);
   const [repairModal, setRepairModal] = useState<{
@@ -5867,6 +5880,7 @@ export default function App() {
             easelModalOpenRef.current ||
             collabOpenRef.current ||
             diaryModalRef.current.open ||
+            diaryLockpickOpenRef.current ||
             bookshelfModalIdRef.current ||
             seedPickerPlotIdRef.current ||
             lakeActionOpenRef.current ||
@@ -6028,15 +6042,31 @@ export default function App() {
         waterPlotsFromRain();
       }
 
-      // If pet entered WORKING state while diary was open, lock diary immediately
+      // If pet entered WORKING state while diary was open, lock diary immediately (unless already lockpicked)
       if (
         diaryModalRef.current.open &&
         diaryModalRef.current.phase !== 'locked_working' &&
+        diaryModalRef.current.phase !== 'reading_lockpicked' &&
         petRef.current.state === 'WORKING'
       ) {
         diaryCaughtSeqRef.current = null;
         setDiaryCaughtApproaching(false);
         setDiaryModal((prev) => ({ ...prev, phase: 'locked_working' }));
+      } else if (petRef.current.state !== 'WORKING') {
+        if (diaryLockpickOpenRef.current) {
+          setDiaryLockpickOpen(false);
+          setDiaryModal((prev) => ({ ...prev, open: true, phase: 'choice' }));
+        } else if (
+          diaryModalRef.current.open &&
+          diaryModalRef.current.phase === 'locked_working'
+        ) {
+          setDiaryModal((prev) => ({ ...prev, phase: 'choice' }));
+        } else if (
+          diaryModalRef.current.open &&
+          diaryModalRef.current.phase === 'reading_lockpicked'
+        ) {
+          setDiaryModal((prev) => ({ ...prev, phase: 'reading_sneak' }));
+        }
       }
 
       // Complete Diary Flagra approach -> auto-close diary -> close-up grumpy confrontation (-15 affinity)
@@ -8486,6 +8516,9 @@ export default function App() {
       setDiaryCaughtApproaching(false);
 
       const pet = petRef.current;
+      if (now >= diaryLockpickCooldownEndRef.current) {
+        setDiaryLockpickLastFailed(false);
+      }
       if (pet.state === 'WORKING') {
         soundFx.playRemove();
         addFloatingNotice(
@@ -8600,6 +8633,89 @@ export default function App() {
     setDiaryModal((prev) => ({ ...prev, phase: 'reading_sneak' }));
     incrementPersonalityCounter(pet, 'creativeAndDiary', 1);
     completeWish('use_diary');
+  };
+
+  const handleTryDiaryLockpickWithClip = () => {
+    const now = Date.now();
+    if (now < modalActionCooldownUntilRef.current) return;
+    if (diaryCaughtSeqRef.current?.active) return;
+    modalActionCooldownUntilRef.current = now + 750;
+    const pet = petRef.current;
+    if (pet.state !== 'WORKING') {
+      setDiaryModal((prev) => ({ ...prev, phase: 'choice' }));
+      return;
+    }
+    const remainingMs = Math.max(0, diaryLockpickCooldownEndRef.current - now);
+    if (remainingMs > 0) {
+      soundFx.playRemove();
+      const diaryFurn = furnitureRef.current.find((f) => f.id === diaryModalRef.current.furnitureId);
+      addFloatingNotice(
+        diaryFurn?.x ?? pet.x,
+        (diaryFurn?.y ?? pet.y) - 28,
+        `⏳ Clips em recarga (${formatLockpickCooldownRemaining(remainingMs)})`,
+        '#D97706'
+      );
+      return;
+    }
+    setDiaryModal((prev) => ({ ...prev, open: false }));
+    setDiaryLockpickOpen(true);
+  };
+
+  const handleDiaryLockpickSuccess = () => {
+    const pet = petRef.current;
+    setDiaryLockpickOpen(false);
+    setDiaryLockpickLastFailed(false);
+    setHasUnreadDiary(false);
+    incrementPersonalityCounter(pet, 'creativeAndDiary', 1);
+    completeWish('use_diary');
+    const diaryFurn =
+      furnitureRef.current.find((f) => f.id === diaryModalRef.current.furnitureId) ??
+      furnitureRef.current.find((f) => f.type === 'diary');
+    addFloatingNotice(
+      diaryFurn?.x ?? pet.x,
+      (diaryFurn?.y ?? pet.y) - 28,
+      '🔓 Cadeado aberto com clips!',
+      '#16A34A'
+    );
+    setDiaryModal({
+      open: true,
+      furnitureId: diaryFurn?.id ?? diaryModalRef.current.furnitureId,
+      phase: pet.state === 'WORKING' ? 'reading_lockpicked' : 'reading_sneak',
+    });
+  };
+
+  const handleDiaryLockpickFailed = useCallback(
+    (_reason: 'minigame_fail' | 'post_roll') => {
+      const endAt = Date.now() + DIARY_LOCKPICK_COOLDOWN_MS;
+      diaryLockpickCooldownEndRef.current = endAt;
+      setDiaryLockpickCooldownEndTime(endAt);
+      setDiaryLockpickLastFailed(true);
+      try {
+        localStorage.setItem(STORAGE_KEYS.DIARY_LOCKPICK_COOLDOWN_END, String(endAt));
+      } catch {
+        // Ignore storage errors
+      }
+      const diaryFurn = furnitureRef.current.find((f) => f.id === diaryModalRef.current.furnitureId);
+      addFloatingNotice(
+        diaryFurn?.x ?? petRef.current.x,
+        (diaryFurn?.y ?? petRef.current.y) - 28,
+        '🔒 Cadeado não abriu! Clips em cooldown de 30 min.',
+        '#DC2626'
+      );
+    },
+    [addFloatingNotice]
+  );
+
+  const handleCloseDiaryLockpick = () => {
+    setDiaryLockpickOpen(false);
+    const diaryFurn =
+      furnitureRef.current.find((f) => f.id === diaryModalRef.current.furnitureId) ??
+      furnitureRef.current.find((f) => f.type === 'diary');
+    setDiaryModal({
+      open: true,
+      furnitureId: diaryFurn?.id ?? diaryModalRef.current.furnitureId,
+      phase: petRef.current.state === 'WORKING' ? 'locked_working' : 'choice',
+    });
   };
 
   // Shop handlers (compras vão para o Inventário Categorizado)
@@ -9062,7 +9178,8 @@ export default function App() {
       dishwashingOpen ||
       billMinigameOpen ||
       penaltyOpen ||
-      diaryModal.open;
+      diaryModal.open ||
+      diaryLockpickOpen;
 
     const isIdleReason =
       active.reason === 'idle_tok_tok' ||
@@ -9104,6 +9221,7 @@ export default function App() {
     collabOpen,
     cookingStoveId,
     creatorState.open,
+    diaryLockpickOpen,
     diaryModal.open,
     dishwashingOpen,
     dismissScreenApproach,
@@ -9157,6 +9275,7 @@ export default function App() {
         billMinigameOpen ||
         penaltyOpen ||
         diaryModal.open ||
+        diaryLockpickOpen ||
         debugModalOpen
       ) {
         return;
@@ -9278,6 +9397,7 @@ export default function App() {
     cookingStoveId,
     creatorState.open,
     debugModalOpen,
+    diaryLockpickOpen,
     diaryModal.open,
     easelModalOpen,
     fishingOpen,
@@ -9392,6 +9512,9 @@ export default function App() {
     arcadeCooldownEndRef.current = 0;
     guitarCooldownEndRef.current = 0;
     setEspressoCooldownEndTime(0);
+    setDiaryLockpickCooldownEndTime(0);
+    diaryLockpickCooldownEndRef.current = 0;
+    setDiaryLockpickLastFailed(false);
     sinkComplaintEndRef.current = 0;
     indoorPotCooldownRef.current = {};
 
@@ -9406,6 +9529,7 @@ export default function App() {
         STORAGE_KEYS.ARCADE_COOLDOWN_END,
         STORAGE_KEYS.GUITAR_COOLDOWN_END,
         STORAGE_KEYS.ESPRESSO_COOLDOWN_END,
+        STORAGE_KEYS.DIARY_LOCKPICK_COOLDOWN_END,
         STORAGE_KEYS.SINK_COMPLAINT_COOLDOWN_END,
         STORAGE_KEYS.LEGACY_LAST_PET,
         STORAGE_KEYS.LEGACY_LAST_PRAISE,
@@ -13724,7 +13848,7 @@ export default function App() {
             paintInFlightRef.current
           );
         case 'open_diary':
-          return diaryModal.open;
+          return diaryModal.open || diaryLockpickOpen;
         case 'play_ball_penalty':
           return penaltyOpen;
         case 'play_basketball':
@@ -13778,6 +13902,7 @@ export default function App() {
     cleaningMessId,
     collabOpen,
     cookingStoveId,
+    diaryLockpickOpen,
     diaryModal.open,
     dishwashingOpen,
     easelModalOpen,
@@ -14041,6 +14166,9 @@ export default function App() {
     setSoccerCooldownEndTime(0);
     setLakeCooldownEndTime(0);
     setEspressoCooldownEndTime(0);
+    setDiaryLockpickCooldownEndTime(0);
+    diaryLockpickCooldownEndRef.current = 0;
+    setDiaryLockpickLastFailed(false);
     setQuickGigCharges(resetQuickGigCharges());
     setQuickGigHourlyCap(resetQuickGigHourlyCap());
     freeWillStreakRef.current = 0;
@@ -15139,6 +15267,10 @@ export default function App() {
         setEspressoCooldownEndTime(
           loadStoredTimestamp(STORAGE_KEYS.ESPRESSO_COOLDOWN_END)
         );
+        const restoredLockpickCd = loadStoredTimestamp(STORAGE_KEYS.DIARY_LOCKPICK_COOLDOWN_END);
+        diaryLockpickCooldownEndRef.current = restoredLockpickCd;
+        setDiaryLockpickCooldownEndTime(restoredLockpickCd);
+        setDiaryLockpickLastFailed(false);
         setQuickGigCharges(readQuickGigCharges());
         setQuickGigHourlyCap(readQuickGigHourlyCap());
         try {
@@ -15307,6 +15439,10 @@ export default function App() {
     recentCompletedWishKindsRef.current = [];
     wishCycleRefillAtRef.current = 0;
     setDiaryModal({ open: false, furnitureId: null, phase: 'choice' });
+    setDiaryLockpickOpen(false);
+    setDiaryLockpickCooldownEndTime(0);
+    diaryLockpickCooldownEndRef.current = 0;
+    setDiaryLockpickLastFailed(false);
 
     try {
       for (const key of Object.values(STORAGE_KEYS)) {
@@ -16993,6 +17129,8 @@ export default function App() {
         isCaughtApproaching={diaryCaughtApproaching}
         caughtAffinityLoss={diaryCaughtLoss}
         refusalAffinityLoss={3}
+        lockpickCooldownEndTime={diaryLockpickCooldownEndTime}
+        lockpickLastFailed={diaryLockpickLastFailed}
         onClose={() => {
           const now = Date.now();
           if (now < modalActionCooldownUntilRef.current) return;
@@ -17002,6 +17140,15 @@ export default function App() {
         }}
         onAskPermission={handleAskDiaryPermission}
         onSneakRead={handleSneakReadDiary}
+        onTryLockpickWithClip={handleTryDiaryLockpickWithClip}
+      />
+
+      <DiaryLockpickMinigameModal
+        isOpen={diaryLockpickOpen}
+        petName={hudStats.name}
+        onClose={handleCloseDiaryLockpick}
+        onAttemptSuccess={handleDiaryLockpickSuccess}
+        onAttemptFailed={handleDiaryLockpickFailed}
       />
 
       {debugModalOpen && (

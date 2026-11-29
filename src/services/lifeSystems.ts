@@ -1847,3 +1847,21 @@ export function getBathVariationStats(
   };
 }
 
+export const DIARY_LOCKPICK_COOLDOWN_MS = 30 * 60 * 1000;
+export const DIARY_LOCKPICK_FAIL_CHANCE = 0.42;
+
+export function rollDiaryLockpickBreakthrough(
+  failChance: number = DIARY_LOCKPICK_FAIL_CHANCE
+): boolean {
+  const clamped = Math.max(0, Math.min(1, failChance));
+  return Math.random() >= clamped;
+}
+
+export function formatLockpickCooldownRemaining(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+

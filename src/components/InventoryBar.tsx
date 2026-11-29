@@ -739,12 +739,12 @@ export const InventoryBar: React.FC<InventoryBarProps> = ({
                 isWorking ? (
                   <button
                     type="button"
-                    disabled
-                    title="O diário fica trancado com cadeado enquanto o pet trabalha"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-200 border border-slate-300 text-slate-600 cursor-not-allowed whitespace-nowrap font-semibold"
+                    onClick={guardMenuAction(() => onOpenDiary(selectedFurniture.id))}
+                    title="O diário está trancado com cadeado enquanto o pet trabalha — clique para ver opções"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 hover:bg-amber-200 transition-colors cursor-pointer whitespace-nowrap font-semibold"
                   >
                     <Lock className="w-3.5 h-3.5 shrink-0" />
-                    <span>Diário Trancado (Trabalhando)</span>
+                    <span>Diário Trancado (Cadeado)</span>
                   </button>
                 ) : (
                   <button

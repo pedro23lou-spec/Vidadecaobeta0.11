@@ -1,6 +1,17 @@
-import React, { useEffect } from 'react';
-import { AlertTriangle, BookLock, Eye, HeartHandshake, Lock, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  BookLock,
+  Clock,
+  Eye,
+  HeartHandshake,
+  Lock,
+  Paperclip,
+  Unlock,
+  X,
+} from 'lucide-react';
 import type { DiaryEntry } from '../types/game';
+import { formatLockpickCooldownRemaining } from '../services/lifeSystems';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
 
 export type DiaryViewPhase =
@@ -8,6 +19,7 @@ export type DiaryViewPhase =
   | 'refused'
   | 'reading_permitted'
   | 'reading_sneak'
+  | 'reading_lockpicked'
   | 'caught'
   | 'locked_working';
 
@@ -21,9 +33,12 @@ interface DiaryModalProps {
   isCaughtApproaching?: boolean;
   caughtAffinityLoss?: number;
   refusalAffinityLoss?: number;
+  lockpickCooldownEndTime?: number;
+  lockpickLastFailed?: boolean;
   onClose: () => void;
   onAskPermission: () => void;
   onSneakRead: () => void;
+  onTryLockpickWithClip?: () => void;
 }
 
 function getAskPermissionPct(affinity: number): number {
@@ -52,11 +67,24 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
   isCaughtApproaching = false,
   caughtAffinityLoss = 15,
   refusalAffinityLoss = 3,
+  lockpickCooldownEndTime = 0,
+  lockpickLastFailed = false,
   onClose,
   onAskPermission,
   onSneakRead,
+  onTryLockpickWithClip,
 }) => {
   const { guard, isGuarded, arm } = useMenuOpenGuard(isOpen, 750, phase);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isOpen || phase !== 'locked_working' || lockpickCooldownEndTime <= Date.now()) {
+      return;
+    }
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen, lockpickCooldownEndTime, phase]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,6 +100,8 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
   if (!isOpen) return null;
 
   const askPermissionPct = getAskPermissionPct(affinity);
+  const lockpickCooldownRemainingMs = Math.max(0, lockpickCooldownEndTime - nowMs);
+  const isLockpickCoolingDown = lockpickCooldownRemainingMs > 0;
 
   const handleSafeClose = guard(() => {
     arm();
@@ -86,6 +116,12 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
   const handleSafeSneak = guard(() => {
     arm();
     onSneakRead();
+  });
+
+  const handleSafeLockpick = guard(() => {
+    if (!onTryLockpickWithClip) return;
+    arm();
+    onTryLockpickWithClip();
   });
 
   return (
@@ -138,7 +174,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto">
           {phase === 'locked_working' && (
-            <div className="text-center py-4 space-y-3">
+            <div className="text-center py-4 space-y-3.5">
               <div className="w-14 h-14 rounded-2xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center mx-auto shadow-xs">
                 <Lock className="w-7 h-7" />
               </div>
@@ -147,12 +183,54 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
               </h3>
               <p className="text-sm text-[#5C5044] leading-relaxed">
                 <strong>{petName}</strong> está fora trabalhando e levou a chave do cadeado. Não é
-                possível ler ou bisbilhotar o diário enquanto o expediente não terminar.
+                possível ler normalmente enquanto o expediente não terminar.
               </p>
+
+              {lockpickLastFailed && isLockpickCoolingDown && (
+                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-900 leading-relaxed">
+                  📎 O cadeado <strong>não abriu</strong> na tentativa com clips! Ele permanece
+                  trancado enquanto o cooldown de 30 minutos não zerar.
+                </div>
+              )}
+
+              {onTryLockpickWithClip && (
+                <div className="pt-1 space-y-2">
+                  <button
+                    type="button"
+                    disabled={isLockpickCoolingDown}
+                    onClick={handleSafeLockpick}
+                    className={`w-full py-2.5 px-4 rounded-2xl font-display font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 ${
+                      isLockpickCoolingDown
+                        ? 'bg-stone-200 border border-stone-300 text-stone-600 cursor-not-allowed'
+                        : 'bg-[#7C2D49] hover:bg-[#64223A] text-white cursor-pointer shadow-sm'
+                    }`}
+                  >
+                    {isLockpickCoolingDown ? (
+                      <>
+                        <Clock className="w-4 h-4 shrink-0" />
+                        <span className="tabular-nums">
+                          Clips em recarga ({formatLockpickCooldownRemaining(lockpickCooldownRemainingMs)})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Paperclip className="w-4 h-4 shrink-0" />
+                        <span>Tentar abrir cadeado com clips</span>
+                      </>
+                    )}
+                  </button>
+                  <p className="text-[11px] text-[#7A6E61] leading-snug">
+                    {isLockpickCoolingDown
+                      ? 'Aguarde o cooldown de 30 minutos zerar para tentar forçar o cadeado novamente.'
+                      : 'Minigame difícil · mesmo acertando os pinos o cadeado pode não abrir (30 min de cooldown se falhar).'}
+                  </p>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleSafeClose}
-                className="mt-2 px-4 py-2 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-semibold hover:bg-[#3E352D] transition-colors cursor-pointer"
+                className="mt-1 px-4 py-2 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-semibold hover:bg-[#3E352D] transition-colors cursor-pointer"
               >
                 Voltar
               </button>
@@ -261,9 +339,19 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
             </div>
           )}
 
-          {(phase === 'reading_permitted' || phase === 'reading_sneak') && (
+          {(phase === 'reading_permitted' ||
+            phase === 'reading_sneak' ||
+            phase === 'reading_lockpicked') && (
             <div className="space-y-4">
-              {phase === 'reading_sneak' ? (
+              {phase === 'reading_lockpicked' ? (
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center gap-2">
+                  <Unlock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    Cadeado aberto com clips! <strong>{petName}</strong> está no trabalho — leia em
+                    sigilo antes que ele volte.
+                  </span>
+                </div>
+              ) : phase === 'reading_sneak' ? (
                 isCaughtApproaching ? (
                   <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
