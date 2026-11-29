@@ -6042,17 +6042,22 @@ export default function App() {
         waterPlotsFromRain();
       }
 
-      // If pet entered WORKING state while diary was open, lock diary immediately (unless already lockpicked)
+      const petAwayFromHomeNow =
+        petRef.current.state === 'WORKING' ||
+        activeSceneRef.current === 'park' ||
+        (petCityLocationRef.current !== 'home' && !returningHomeFromGateRef.current);
+
+      // If pet is away from home while diary is open, lock diary immediately (unless already lockpicked)
       if (
         diaryModalRef.current.open &&
         diaryModalRef.current.phase !== 'locked_working' &&
         diaryModalRef.current.phase !== 'reading_lockpicked' &&
-        petRef.current.state === 'WORKING'
+        petAwayFromHomeNow
       ) {
         diaryCaughtSeqRef.current = null;
         setDiaryCaughtApproaching(false);
         setDiaryModal((prev) => ({ ...prev, phase: 'locked_working' }));
-      } else if (petRef.current.state !== 'WORKING') {
+      } else if (!petAwayFromHomeNow) {
         if (diaryLockpickOpenRef.current) {
           setDiaryLockpickOpen(false);
           setDiaryModal((prev) => ({ ...prev, open: true, phase: 'choice' }));
@@ -8503,6 +8508,14 @@ export default function App() {
     return 0.05;
   };
 
+  const isPetAwayFromHomeForDiary = useCallback((): boolean => {
+    return (
+      petRef.current.state === 'WORKING' ||
+      activeSceneRef.current === 'park' ||
+      (petCityLocationRef.current !== 'home' && !returningHomeFromGateRef.current)
+    );
+  }, []);
+
   const handleOpenDiaryModal = useCallback(
     (furnitureId: string) => {
       const now = Date.now();
@@ -8519,12 +8532,14 @@ export default function App() {
       if (now >= diaryLockpickCooldownEndRef.current) {
         setDiaryLockpickLastFailed(false);
       }
-      if (pet.state === 'WORKING') {
+      if (isPetAwayFromHomeForDiary()) {
         soundFx.playRemove();
         addFloatingNotice(
           item.x,
           item.y - 26,
-          `🔒 Diário trancado enquanto ${pet.name} trabalha!`,
+          pet.state === 'WORKING'
+            ? `🔒 Diário trancado enquanto ${pet.name} trabalha!`
+            : `🔒 Diário trancado enquanto ${pet.name} está fora de casa!`,
           '#D97706'
         );
         setDiaryModal({ open: true, furnitureId: item.id, phase: 'locked_working' });
@@ -8544,7 +8559,13 @@ export default function App() {
 
       setDiaryModal({ open: true, furnitureId: item.id, phase: 'choice' });
     },
-    [addFloatingNotice, completeWish, incrementPersonalityCounter, triggerDiaryCaught]
+    [
+      addFloatingNotice,
+      completeWish,
+      incrementPersonalityCounter,
+      isPetAwayFromHomeForDiary,
+      triggerDiaryCaught,
+    ]
   );
 
   const handleAskDiaryPermission = () => {
@@ -8553,7 +8574,7 @@ export default function App() {
     if (diaryCaughtSeqRef.current?.active) return;
     modalActionCooldownUntilRef.current = now + 1000;
     const pet = petRef.current;
-    if (pet.state === 'WORKING') {
+    if (isPetAwayFromHomeForDiary()) {
       setDiaryModal((prev) => ({ ...prev, phase: 'locked_working' }));
       return;
     }
@@ -8604,7 +8625,7 @@ export default function App() {
     if (diaryCaughtSeqRef.current?.active) return;
     modalActionCooldownUntilRef.current = now + 1000;
     const pet = petRef.current;
-    if (pet.state === 'WORKING') {
+    if (isPetAwayFromHomeForDiary()) {
       setDiaryModal((prev) => ({ ...prev, phase: 'locked_working' }));
       return;
     }
@@ -8641,7 +8662,7 @@ export default function App() {
     if (diaryCaughtSeqRef.current?.active) return;
     modalActionCooldownUntilRef.current = now + 750;
     const pet = petRef.current;
-    if (pet.state !== 'WORKING') {
+    if (!isPetAwayFromHomeForDiary()) {
       setDiaryModal((prev) => ({ ...prev, phase: 'choice' }));
       return;
     }
@@ -8680,7 +8701,7 @@ export default function App() {
     setDiaryModal({
       open: true,
       furnitureId: diaryFurn?.id ?? diaryModalRef.current.furnitureId,
-      phase: pet.state === 'WORKING' ? 'reading_lockpicked' : 'reading_sneak',
+      phase: isPetAwayFromHomeForDiary() ? 'reading_lockpicked' : 'reading_sneak',
     });
   };
 
@@ -8714,7 +8735,7 @@ export default function App() {
     setDiaryModal({
       open: true,
       furnitureId: diaryFurn?.id ?? diaryModalRef.current.furnitureId,
-      phase: petRef.current.state === 'WORKING' ? 'locked_working' : 'choice',
+      phase: isPetAwayFromHomeForDiary() ? 'locked_working' : 'choice',
     });
   };
 
@@ -13282,7 +13303,7 @@ export default function App() {
             return;
           }
           const pet = petRef.current;
-          if (pet.state === 'WORKING') {
+          if (isPetAwayFromHomeForDiary()) {
             setDiaryModal({ open: true, furnitureId: diary.id, phase: 'locked_working' });
           } else if (pet.state === 'SLEEPING') {
             setHasUnreadDiary(false);
@@ -16397,6 +16418,9 @@ export default function App() {
           setMailboxOpen(true);
         }}
         onOpenDiary={handleOpenDiaryModal}
+        isAwayFromHome={
+          hudStats.state === 'WORKING' || activeScene === 'park' || petCityLocation !== 'home'
+        }
         onOpenBookshelf={(id) => {
           const shelf = furnitureRef.current.find((f) => f.id === id);
           if (!shelf) return;
@@ -17131,6 +17155,7 @@ export default function App() {
         refusalAffinityLoss={3}
         lockpickCooldownEndTime={diaryLockpickCooldownEndTime}
         lockpickLastFailed={diaryLockpickLastFailed}
+        awayReason={hudStats.state === 'WORKING' ? 'working' : 'away'}
         onClose={() => {
           const now = Date.now();
           if (now < modalActionCooldownUntilRef.current) return;
@@ -17146,6 +17171,7 @@ export default function App() {
       <DiaryLockpickMinigameModal
         isOpen={diaryLockpickOpen}
         petName={hudStats.name}
+        awayReason={hudStats.state === 'WORKING' ? 'working' : 'away'}
         onClose={handleCloseDiaryLockpick}
         onAttemptSuccess={handleDiaryLockpickSuccess}
         onAttemptFailed={handleDiaryLockpickFailed}

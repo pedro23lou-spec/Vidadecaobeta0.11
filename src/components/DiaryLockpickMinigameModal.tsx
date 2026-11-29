@@ -11,6 +11,7 @@ import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
 interface DiaryLockpickMinigameModalProps {
   isOpen: boolean;
   petName: string;
+  awayReason?: 'working' | 'away';
   onClose: () => void;
   onAttemptSuccess: () => void;
   onAttemptFailed: (reason: 'minigame_fail' | 'post_roll') => void;
@@ -47,6 +48,7 @@ function createLockpickPins(): PinSpec[] {
 export const DiaryLockpickMinigameModal: React.FC<DiaryLockpickMinigameModalProps> = ({
   isOpen,
   petName,
+  awayReason = 'working',
   onClose,
   onAttemptSuccess,
   onAttemptFailed,
@@ -433,7 +435,8 @@ export const DiaryLockpickMinigameModal: React.FC<DiaryLockpickMinigameModalProp
               </h3>
               <p className="text-xs text-emerald-900 leading-relaxed">
                 Clic! Você conseguiu destrancar o cadeado do diário enquanto{' '}
-                <strong>{petName}</strong> está fora trabalhando.
+                <strong>{petName}</strong>{' '}
+                {awayReason === 'working' ? 'está fora trabalhando' : 'está fora de casa'}.
               </p>
               <button
                 type="button"
@@ -454,7 +457,8 @@ export const DiaryLockpickMinigameModal: React.FC<DiaryLockpickMinigameModalProp
               <p className="text-xs text-rose-900 leading-relaxed">
                 Você completou todos os pinos, mas o clips escorregou na trava final e{' '}
                 <strong>o cadeado continuou trancado</strong>. O diário segue bloqueado enquanto{' '}
-                <strong>{petName}</strong> estiver trabalhando.
+                <strong>{petName}</strong>{' '}
+                {awayReason === 'working' ? 'estiver trabalhando' : 'estiver fora de casa'}.
               </p>
               <div className="rounded-xl bg-white/90 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-800">
                 ⏳ Cooldown de 30 minutos ativado para tentar com clips novamente.
@@ -479,7 +483,7 @@ export const DiaryLockpickMinigameModal: React.FC<DiaryLockpickMinigameModalProp
               </h3>
               <p className="text-xs text-rose-900 leading-relaxed">
                 Não foi possível destrancar o diário dessa vez. Ele continua fechado até{' '}
-                <strong>{petName}</strong> voltar do trabalho.
+                <strong>{petName}</strong> voltar para casa.
               </p>
               <div className="rounded-xl bg-white/90 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-800">
                 ⏳ Cooldown de 30 minutos ativado para nova tentativa com clips.

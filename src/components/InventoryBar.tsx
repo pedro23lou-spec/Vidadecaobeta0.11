@@ -141,6 +141,7 @@ interface InventoryBarProps {
   onPlaceFurnitureFromInventory?: (type: FurnitureType) => void;
   onStoreFurniture?: (id: string) => void;
   onOpenFurnitureInventory?: () => void;
+  isAwayFromHome?: boolean;
 }
 
 export const InventoryBar: React.FC<InventoryBarProps> = ({
@@ -228,6 +229,7 @@ export const InventoryBar: React.FC<InventoryBarProps> = ({
   onPlaceFurnitureFromInventory,
   onStoreFurniture,
   onOpenFurnitureInventory,
+  isAwayFromHome = false,
 }) => {
   const hungerPct = Math.round(hunger);
   const energyPct = Math.round(energy);
@@ -736,11 +738,15 @@ export const InventoryBar: React.FC<InventoryBarProps> = ({
               )}
 
               {selectedFurniture.type === 'diary' && (
-                isWorking ? (
+                isWorking || isAwayFromHome ? (
                   <button
                     type="button"
                     onClick={guardMenuAction(() => onOpenDiary(selectedFurniture.id))}
-                    title="O diário está trancado com cadeado enquanto o pet trabalha — clique para ver opções"
+                    title={
+                      isWorking
+                        ? 'O diário está trancado com cadeado enquanto o pet trabalha — clique para ver opções'
+                        : 'O diário está trancado com cadeado enquanto o pet está fora de casa — clique para ver opções'
+                    }
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 hover:bg-amber-200 transition-colors cursor-pointer whitespace-nowrap font-semibold"
                   >
                     <Lock className="w-3.5 h-3.5 shrink-0" />

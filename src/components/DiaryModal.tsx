@@ -35,6 +35,7 @@ interface DiaryModalProps {
   refusalAffinityLoss?: number;
   lockpickCooldownEndTime?: number;
   lockpickLastFailed?: boolean;
+  awayReason?: 'working' | 'away';
   onClose: () => void;
   onAskPermission: () => void;
   onSneakRead: () => void;
@@ -69,6 +70,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
   refusalAffinityLoss = 3,
   lockpickCooldownEndTime = 0,
   lockpickLastFailed = false,
+  awayReason = 'working',
   onClose,
   onAskPermission,
   onSneakRead,
@@ -156,7 +158,9 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
               </div>
               <p className="text-xs text-[#6C6054] tabular-nums">
                 {phase === 'locked_working'
-                  ? '🔒 Trancado com cadeado durante o expediente'
+                  ? awayReason === 'working'
+                    ? '🔒 Trancado com cadeado durante o expediente'
+                    : '🔒 Trancado com cadeado enquanto está fora de casa'
                   : `${entries.length} ${entries.length === 1 ? 'página escrita' : 'páginas escritas'}`}
               </p>
             </div>
@@ -182,8 +186,10 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
                 Diário trancado com cadeado!
               </h3>
               <p className="text-sm text-[#5C5044] leading-relaxed">
-                <strong>{petName}</strong> está fora trabalhando e levou a chave do cadeado. Não é
-                possível ler normalmente enquanto o expediente não terminar.
+                <strong>{petName}</strong>{' '}
+                {awayReason === 'working'
+                  ? 'está fora trabalhando e levou a chave do cadeado. A leitura normal só volta quando ele retornar para casa.'
+                  : 'está fora de casa e levou a chave do cadeado. A leitura normal só fica disponível quando ele estiver em casa.'}
               </p>
 
               {lockpickLastFailed && isLockpickCoolingDown && (
@@ -347,7 +353,8 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
                 <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center gap-2">
                   <Unlock className="w-4 h-4 text-amber-700 shrink-0" />
                   <span>
-                    Cadeado aberto com clips! <strong>{petName}</strong> está no trabalho — leia em
+                    Cadeado aberto com clips! <strong>{petName}</strong>{' '}
+                    {awayReason === 'working' ? 'está no trabalho' : 'está fora de casa'} — leia em
                     sigilo antes que ele volte.
                   </span>
                 </div>
