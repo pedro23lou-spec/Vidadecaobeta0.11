@@ -1,11 +1,22 @@
 import type {
+  ActiveParkOuting,
   CityResident,
   CityResidentAppearance,
+  CityResidentCohabitationMeta,
   CityResidentInteractionRecord,
   CityResidentParkRoll,
+  CityResidentSocialActionId,
+  CityResidentSocialStats,
+  CityResidentSocialTone,
   CityResidentsSaveState,
+  ComplementaryBondBadge,
+  FriendshipStageId,
+  HostilityStageId,
+  HouseTier,
   IceCreamMenuItem,
   IceCreamMenuItemId,
+  ParkOutingActivityId,
+  ParkOutingMode,
   PetResidentAccessory,
   PetResidentCatalogEntry,
   PetResidentEarTrait,
@@ -13,6 +24,7 @@ import type {
   ResidentGender,
   ResidentLocationStatus,
   ResidentRole,
+  RomanceStageId,
   WeekdayIndex,
 } from '../types/game';
 
@@ -358,6 +370,28 @@ function createInitialParkRoll(
   };
 }
 
+function createDefaultSocialStats(): CityResidentSocialStats {
+  return {
+    workTalkCount: 0,
+    funnyCount: 0,
+    deepTalkCount: 0,
+    romanticCount: 0,
+    conflictCount: 0,
+    ignoreCount: 0,
+    outingCount: 0,
+    dateCount: 0,
+  };
+}
+
+function createDefaultCohabitationMeta(): CityResidentCohabitationMeta {
+  return {
+    requiredHouseLevel: 3,
+    cohabiting: false,
+    futureMoveInNote:
+      'Morar junto desbloqueará em fase futura ao atingir Cônjuge (ou Namoro avançado) e Casa Nível 3+.',
+  };
+}
+
 export function generateCityResidentsState(
   nowMs: number = Date.now()
 ): CityResidentsSaveState {
@@ -388,9 +422,13 @@ export function generateCityResidentsState(
       iceCreamsBought: 0,
       relationship: {
         friendship: 0,
+        romance: 0,
+        hostility: 0,
         trust: 0,
         sympathy: 0,
       },
+      socialStats: createDefaultSocialStats(),
+      cohabitation: createDefaultCohabitationMeta(),
       interactionHistory: [],
       parkRoll: createInitialParkRoll(dayOffWeekday, nowMs),
       futureHomeHouseId: houses[idx],
@@ -533,8 +571,58 @@ function sanitizeResident(
                 typeof rec.timestamp === 'number'
             )
         )
-        .slice(0, 20)
+        .slice(0, 30)
     : [];
+
+  const rawStats = obj.socialStats as Partial<CityResidentSocialStats> | undefined;
+  const socialStats: CityResidentSocialStats = {
+    workTalkCount:
+      typeof rawStats?.workTalkCount === 'number' && Number.isFinite(rawStats.workTalkCount)
+        ? Math.max(0, Math.floor(rawStats.workTalkCount))
+        : 0,
+    funnyCount:
+      typeof rawStats?.funnyCount === 'number' && Number.isFinite(rawStats.funnyCount)
+        ? Math.max(0, Math.floor(rawStats.funnyCount))
+        : 0,
+    deepTalkCount:
+      typeof rawStats?.deepTalkCount === 'number' && Number.isFinite(rawStats.deepTalkCount)
+        ? Math.max(0, Math.floor(rawStats.deepTalkCount))
+        : 0,
+    romanticCount:
+      typeof rawStats?.romanticCount === 'number' && Number.isFinite(rawStats.romanticCount)
+        ? Math.max(0, Math.floor(rawStats.romanticCount))
+        : 0,
+    conflictCount:
+      typeof rawStats?.conflictCount === 'number' && Number.isFinite(rawStats.conflictCount)
+        ? Math.max(0, Math.floor(rawStats.conflictCount))
+        : 0,
+    ignoreCount:
+      typeof rawStats?.ignoreCount === 'number' && Number.isFinite(rawStats.ignoreCount)
+        ? Math.max(0, Math.floor(rawStats.ignoreCount))
+        : 0,
+    outingCount:
+      typeof rawStats?.outingCount === 'number' && Number.isFinite(rawStats.outingCount)
+        ? Math.max(0, Math.floor(rawStats.outingCount))
+        : 0,
+    dateCount:
+      typeof rawStats?.dateCount === 'number' && Number.isFinite(rawStats.dateCount)
+        ? Math.max(0, Math.floor(rawStats.dateCount))
+        : 0,
+    lastInteractionAt:
+      typeof rawStats?.lastInteractionAt === 'number' && Number.isFinite(rawStats.lastInteractionAt)
+        ? rawStats.lastInteractionAt
+        : undefined,
+  };
+
+  const rawCohab = obj.cohabitation as Partial<CityResidentCohabitationMeta> | undefined;
+  const cohabitation: CityResidentCohabitationMeta = {
+    requiredHouseLevel: 3,
+    cohabiting: Boolean(rawCohab?.cohabiting),
+    futureMoveInNote:
+      typeof rawCohab?.futureMoveInNote === 'string' && rawCohab.futureMoveInNote
+        ? rawCohab.futureMoveInNote
+        : createDefaultCohabitationMeta().futureMoveInNote,
+  };
 
   return {
     migratedFromLegacy,
@@ -567,9 +655,13 @@ function sanitizeResident(
           : 0,
       relationship: {
         friendship: clampAxis(obj.relationship?.friendship),
+        romance: clampAxis(obj.relationship?.romance),
+        hostility: clampAxis(obj.relationship?.hostility),
         trust: clampAxis(obj.relationship?.trust),
         sympathy: clampAxis(obj.relationship?.sympathy),
       },
+      socialStats,
+      cohabitation,
       interactionHistory: history,
       parkRoll,
       futureHomeHouseId:
@@ -751,18 +843,915 @@ export function getResidentStatusLabel(
   return '🏠 Descansando em casa';
 }
 
+// ============================================================================
+// FASE 1B: EIXOS DE RELACIONAMENTO THE SIMS, VÍNCULOS DINÂMICOS & CONVITES
+// ============================================================================
+
+export function getFriendshipStage(resident: CityResident): {
+  id: FriendshipStageId;
+  label: string;
+  emoji: string;
+  nextThreshold: number | null;
+} {
+  const val = resident.relationship.friendship;
+  if (!resident.hasMet && val < 5) {
+    return { id: 'desconhecido', label: 'Desconhecido', emoji: '🌱', nextThreshold: 5 };
+  }
+  if (val >= 80) {
+    return {
+      id: 'melhor_amigo',
+      label: resident.gender === 'feminino' ? 'Melhor Amiga' : 'Melhor Amigo',
+      emoji: '🌟',
+      nextThreshold: null,
+    };
+  }
+  if (val >= 50) {
+    return {
+      id: 'amigo',
+      label: resident.gender === 'feminino' ? 'Amiga' : 'Amigo',
+      emoji: '💛',
+      nextThreshold: 80,
+    };
+  }
+  if (val >= 25) {
+    return { id: 'colega', label: 'Colega', emoji: '🤝', nextThreshold: 50 };
+  }
+  return {
+    id: 'conhecido',
+    label: resident.gender === 'feminino' ? 'Conhecida' : 'Conhecido',
+    emoji: '👋',
+    nextThreshold: 25,
+  };
+}
+
+export function getRomanceStage(resident: CityResident): {
+  id: RomanceStageId;
+  label: string;
+  emoji: string;
+  nextThreshold: number | null;
+} {
+  const val = resident.relationship.romance;
+  if (val >= 90) {
+    return { id: 'conjuge', label: 'Cônjuge', emoji: '💍', nextThreshold: null };
+  }
+  if (val >= 70) {
+    return {
+      id: 'namorado',
+      label: resident.gender === 'feminino' ? 'Namorada' : 'Namorado',
+      emoji: '💑',
+      nextThreshold: 90,
+    };
+  }
+  if (val >= 45) {
+    return { id: 'ficante', label: 'Ficante', emoji: '💘', nextThreshold: 70 };
+  }
+  if (val >= 25) {
+    return {
+      id: 'interesse_romantico',
+      label: 'Interesse Romântico',
+      emoji: '💕',
+      nextThreshold: 45,
+    };
+  }
+  if (val >= 10) {
+    return { id: 'paquera', label: 'Paquera', emoji: '✨', nextThreshold: 25 };
+  }
+  return { id: 'sem_interesse', label: 'Sem Interesse', emoji: '🤍', nextThreshold: 10 };
+}
+
+export function getHostilityStage(resident: CityResident): {
+  id: HostilityStageId;
+  label: string;
+  emoji: string;
+  nextThreshold: number | null;
+} {
+  const val = resident.relationship.hostility;
+  if (val >= 65) {
+    return {
+      id: 'inimigo',
+      label: resident.gender === 'feminino' ? 'Inimiga' : 'Inimigo',
+      emoji: '💢',
+      nextThreshold: null,
+    };
+  }
+  if (val >= 35) {
+    return { id: 'desafeto', label: 'Desafeto', emoji: '😒', nextThreshold: 65 };
+  }
+  if (val >= 15) {
+    return { id: 'desgosto', label: 'Atrito Leve', emoji: '🤨', nextThreshold: 35 };
+  }
+  return { id: 'sem_atrito', label: 'Sem Atrito', emoji: '🕊️', nextThreshold: 15 };
+}
+
 export function getRelationshipTierLabel(resident: CityResident): string {
-  if (!resident.hasMet) return 'Ainda não apresentados';
-  const avg = Math.round(
-    (resident.relationship.friendship +
-      resident.relationship.trust +
-      resident.relationship.sympathy) /
-      3
-  );
-  if (avg >= 65) return 'Amigo Próximo';
-  if (avg >= 35) return 'Bom Conhecido';
-  if (avg >= 12) return 'Conhecido Simpático';
-  return 'Primeiro Contato';
+  if (!resident.hasMet) return 'Desconhecido';
+  const hostility = getHostilityStage(resident);
+  const romance = getRomanceStage(resident);
+  const friendship = getFriendshipStage(resident);
+
+  if (hostility.id === 'inimigo' || hostility.id === 'desafeto') {
+    return `${hostility.emoji} ${hostility.label}`;
+  }
+  if (romance.id === 'conjuge' || romance.id === 'namorado' || romance.id === 'ficante') {
+    return `${romance.emoji} ${romance.label}`;
+  }
+  if (romance.id === 'interesse_romantico' || romance.id === 'paquera') {
+    return `${friendship.emoji} ${friendship.label} · ${romance.emoji} ${romance.label}`;
+  }
+  return `${friendship.emoji} ${friendship.label}`;
+}
+
+export function getCohabitationStatus(
+  resident: CityResident,
+  houseTier: HouseTier
+): {
+  currentHouseLevel: number;
+  requiredHouseLevel: 3;
+  hasHouseLevel3: boolean;
+  hasRomanceStage: boolean;
+  canMoveInFuture: boolean;
+  statusLabel: string;
+} {
+  const currentHouseLevel = houseTier + 1;
+  const requiredHouseLevel = resident.cohabitation?.requiredHouseLevel ?? 3;
+  const hasHouseLevel3 = currentHouseLevel >= requiredHouseLevel;
+  const hasRomanceStage = resident.relationship.romance >= 70; // Namorado(a) ou Cônjuge
+  const canMoveInFuture = hasHouseLevel3 && hasRomanceStage && resident.relationship.hostility < 35;
+
+  const statusLabel = resident.cohabitation?.cohabiting
+    ? '🏡 Morando juntos'
+    : canMoveInFuture
+      ? '✅ Requisitos prontos para fase de Morar Junto (Casa Nv. 3+)'
+      : !hasRomanceStage && !hasHouseLevel3
+        ? `🔒 Requer Namorado(a)/Cônjuge e Casa Nv. ${requiredHouseLevel}+ (atual: Nv. ${currentHouseLevel})`
+        : !hasRomanceStage
+          ? `💕 Casa Nv. ${currentHouseLevel} pronta! Evolua Romance até Namorado(a)/Cônjuge`
+          : `🏠 Vínculo romântico pronto! Amplie a casa para Nv. ${requiredHouseLevel}+ (atual: Nv. ${currentHouseLevel})`;
+
+  return {
+    currentHouseLevel,
+    requiredHouseLevel,
+    hasHouseLevel3,
+    hasRomanceStage,
+    canMoveInFuture,
+    statusLabel,
+  };
+}
+
+export function getComplementaryBonds(resident: CityResident): ComplementaryBondBadge[] {
+  const bonds: ComplementaryBondBadge[] = [];
+  const { friendship, hostility, trust } = resident.relationship;
+  const stats = resident.socialStats ?? createDefaultSocialStats();
+
+  // 1. Colega de Trabalho / Parceiro de Bico
+  const hasWorkBond =
+    hostility < 45 &&
+    ((resident.role === 'sorveteiro' && resident.iceCreamsBought >= 2 && friendship >= 15) ||
+      (stats.workTalkCount >= 2 && friendship >= 15));
+  if (hasWorkBond) {
+    bonds.push({
+      id: 'colega_trabalho',
+      label: 'Colega de Trabalho / Parceiro de Bico',
+      emoji: '💼',
+      tone: 'sky',
+      description: 'Trocou dicas de trabalho e parceria nos bicos do bairro.',
+    });
+  }
+
+  // 2. Confidente / Parceiro de Rolê
+  const hasConfidantBond =
+    hostility < 40 &&
+    friendship >= 35 &&
+    (stats.deepTalkCount >= 1 || stats.outingCount >= 1 || trust >= 40);
+  if (hasConfidantBond) {
+    bonds.push({
+      id: 'confidente_role',
+      label: 'Confidente / Parceiro de Rolê',
+      emoji: '🤝',
+      tone: 'emerald',
+      description: 'Compartilha segredos, desabafos e ótimos passeios pelo parque.',
+    });
+  }
+
+  // 3. Rivais Amigáveis
+  const hasFriendlyRivals = friendship >= 25 && hostility >= 18 && hostility < 60;
+  if (hasFriendlyRivals) {
+    bonds.push({
+      id: 'rivais_amigaveis',
+      label: 'Rivais Amigáveis',
+      emoji: '⚡',
+      tone: 'amber',
+      description: 'Entre provocações e competições leves, existe respeito mútuo.',
+    });
+  }
+
+  // 4. Desconfiança / Rixa
+  const hasFeud =
+    (hostility >= 28 && friendship < 25) ||
+    hostility >= 45 ||
+    stats.ignoreCount >= 2 ||
+    stats.conflictCount >= 2;
+  if (hasFeud) {
+    bonds.push({
+      id: 'desconfianca_rixa',
+      label: 'Desconfiança / Rixa',
+      emoji: '⛈️',
+      tone: 'rose',
+      description: 'Atritos, ignoradas ou respostas duras criaram tensão entre vocês.',
+    });
+  }
+
+  return bonds;
+}
+
+export interface ResidentSocialActionDef {
+  id: CityResidentSocialActionId;
+  tone: CityResidentSocialTone;
+  label: string;
+  emoji: string;
+  description: string;
+  minFriendship?: number;
+  minRomance?: number;
+  maxHostility?: number;
+}
+
+export const RESIDENT_SOCIAL_ACTIONS: ResidentSocialActionDef[] = [
+  // Amigável
+  {
+    id: 'friendly_chat',
+    tone: 'friendly',
+    label: 'Conversar sobre o Bairro',
+    emoji: '💬',
+    description: 'Bater um papo leve e amigável (+Amizade · -Atrito)',
+  },
+  {
+    id: 'friendly_compliment',
+    tone: 'friendly',
+    label: 'Elogiar Simpatia',
+    emoji: '🌟',
+    description: 'Elogio sincero que fortalece o carinho (+Amizade · +Confiança)',
+  },
+  {
+    id: 'friendly_work_tips',
+    tone: 'friendly',
+    label: 'Papo de Trabalho & Bicos',
+    emoji: '💼',
+    description: 'Trocar ideias de trabalho (forma Colega de Trabalho / Bico)',
+  },
+  {
+    id: 'friendly_confide',
+    tone: 'friendly',
+    label: 'Desabafo de Confidente',
+    emoji: '🫂',
+    description: 'Conversa profunda de confiança (req. Amizade ≥ 20)',
+    minFriendship: 20,
+    maxHostility: 49,
+  },
+
+  // Engraçado / Rolê
+  {
+    id: 'funny_joke',
+    tone: 'funny',
+    label: 'Contar Piada / Brincar',
+    emoji: '😂',
+    description: 'Arrancar boas risadas e animar o pet (+Amizade · +Diversão)',
+  },
+  {
+    id: 'funny_tease_rival',
+    tone: 'funny',
+    label: 'Desafio / Zueira Amigável',
+    emoji: '😜',
+    description: 'Brincadeira competitiva leve (+Amizade e +Atrito leve)',
+  },
+
+  // Romântico / Flertar
+  {
+    id: 'romantic_flirt',
+    tone: 'romantic',
+    label: 'Flertar / Elogio Charmoso',
+    emoji: '💘',
+    description: 'Mostra interesse romântico (melhor com Amizade ≥ 10)',
+  },
+  {
+    id: 'romantic_gift_smile',
+    tone: 'romantic',
+    label: 'Carinho & Olhar Apaixonado',
+    emoji: '🌹',
+    description: 'Aproxima o coração (req. Romance ≥ 15 ou Amizade ≥ 25)',
+    maxHostility: 40,
+  },
+  {
+    id: 'romantic_date_proposal',
+    tone: 'romantic',
+    label: 'Declaração & Compromisso',
+    emoji: '💍',
+    description: 'Avança para Namoro/Cônjuge (req. Romance ≥ 45 e Amizade ≥ 35)',
+    minFriendship: 35,
+    minRomance: 45,
+    maxHostility: 25,
+  },
+
+  // Hostil / Provocar
+  {
+    id: 'hostile_ignore',
+    tone: 'hostile',
+    label: 'Ignorar Friamente',
+    emoji: '🙄',
+    description: 'Vira as costas e corta assunto (+Hostilidade · -Amizade)',
+  },
+  {
+    id: 'hostile_provoke',
+    tone: 'hostile',
+    label: 'Provocar / Alfinetar',
+    emoji: '😤',
+    description: 'Resposta ácida e provocação direta (+Hostilidade · -Amizade)',
+  },
+  {
+    id: 'hostile_insult',
+    tone: 'hostile',
+    label: 'Xingar / Resposta Agressiva',
+    emoji: '🤬',
+    description: 'Ataque pesado (intensificado quando Modo +18 está ativo)',
+  },
+];
+
+export function canUseSocialAction(
+  resident: CityResident,
+  action: ResidentSocialActionDef
+): { allowed: boolean; reason?: string } {
+  if (!resident.hasMet) {
+    return { allowed: false, reason: 'Cumprimente o morador primeiro.' };
+  }
+  const { friendship, romance, hostility } = resident.relationship;
+  if (action.id === 'romantic_gift_smile' && romance < 15 && friendship < 25) {
+    return {
+      allowed: false,
+      reason: 'Requer Romance ≥ 15 ou Amizade ≥ 25.',
+    };
+  }
+  if (typeof action.minFriendship === 'number' && friendship < action.minFriendship) {
+    return {
+      allowed: false,
+      reason: `Requer Amizade ≥ ${action.minFriendship}.`,
+    };
+  }
+  if (typeof action.minRomance === 'number' && romance < action.minRomance) {
+    return {
+      allowed: false,
+      reason: `Requer Romance ≥ ${action.minRomance}.`,
+    };
+  }
+  if (typeof action.maxHostility === 'number' && hostility > action.maxHostility) {
+    return {
+      allowed: false,
+      reason: `Hostilidade muito alta (máx. ${action.maxHostility}).`,
+    };
+  }
+  return { allowed: true };
+}
+
+export function applyResidentSocialAction(
+  state: CityResidentsSaveState,
+  residentId: string,
+  actionId: CityResidentSocialActionId,
+  petName: string,
+  adultMode = false,
+  nowMs: number = Date.now()
+): {
+  nextState: CityResidentsSaveState;
+  resident: CityResident | null;
+  ok: boolean;
+  message: string;
+  speechLine: string;
+  petMentalDelta: number;
+  petAffinityDelta: number;
+  tone: CityResidentSocialTone;
+} {
+  const idx = state.residents.findIndex((r) => r.id === residentId);
+  const action = RESIDENT_SOCIAL_ACTIONS.find((a) => a.id === actionId);
+  if (idx < 0 || !action) {
+    return {
+      nextState: state,
+      resident: null,
+      ok: false,
+      message: 'Morador não encontrado.',
+      speechLine: 'Oi?',
+      petMentalDelta: 0,
+      petAffinityDelta: 0,
+      tone: 'friendly',
+    };
+  }
+
+  const target = state.residents[idx];
+  const check = canUseSocialAction(target, action);
+  if (!check.allowed) {
+    return {
+      nextState: state,
+      resident: target,
+      ok: false,
+      message: check.reason ?? 'Ação social indisponível no momento.',
+      speechLine: 'Acho que ainda não temos essa abertura toda...',
+      petMentalDelta: 0,
+      petAffinityDelta: 0,
+      tone: action.tone,
+    };
+  }
+
+  const safePet = petName.trim() || 'seu pet';
+  const rel = { ...target.relationship };
+  const stats: CityResidentSocialStats = {
+    ...(target.socialStats ?? createDefaultSocialStats()),
+    lastInteractionAt: nowMs,
+  };
+
+  let dFriend = 0;
+  let dRomance = 0;
+  let dHostility = 0;
+  let dTrust = 0;
+  let dSympathy = 0;
+  let petMentalDelta = 2;
+  let petAffinityDelta = 0.5;
+  let speechLine = '';
+  let summary = '';
+  let kind: CityResidentInteractionRecord['kind'] = action.tone;
+
+  switch (actionId) {
+    case 'friendly_chat':
+      dFriend = rel.hostility >= 50 ? 3 : 6;
+      dHostility = -3;
+      dSympathy = 4;
+      dTrust = 2;
+      petMentalDelta = 3;
+      speechLine =
+        rel.hostility >= 45
+          ? `Bom... pelo menos dessa vez você e o ${safePet} vieram na paz.`
+          : `Adoro jogar conversa fora com você e o ${safePet}! O bairro fica bem mais vivo assim.`;
+      summary = `Bate-papo amigável sobre o bairro com ${safePet}.`;
+      break;
+
+    case 'friendly_compliment':
+      dFriend = 7;
+      dTrust = 4;
+      dSympathy = 5;
+      dHostility = -4;
+      petMentalDelta = 4;
+      petAffinityDelta = 1;
+      speechLine = `Aww, obrigado pelo elogio! Vocês dois são uma fofura por aqui!`;
+      summary = `Recebeu elogio simpático de ${safePet}.`;
+      break;
+
+    case 'friendly_work_tips':
+      dFriend = 6;
+      dTrust = 6;
+      dSympathy = 3;
+      dHostility = -2;
+      stats.workTalkCount += 1;
+      speechLine =
+        target.role === 'sorveteiro'
+          ? `Pois é, nos dias de sol o movimento aqui no parque bomba! Qualquer dia a gente faz um bico junto.`
+          : `Boa dica! Aqui no bairro sempre aparece serviço bom pra quem é dedicado como o ${safePet}.`;
+      summary = `Conversou sobre trabalho e bicos no bairro.`;
+      break;
+
+    case 'friendly_confide':
+      dFriend = 9;
+      dTrust = 8;
+      dSympathy = 6;
+      dHostility = -5;
+      stats.deepTalkCount += 1;
+      petMentalDelta = 5;
+      petAffinityDelta = 1.5;
+      speechLine = `Sabe que eu confio muito em vocês? É bom ter alguém sincero assim por perto.`;
+      summary = `Desabafo profundo de confiança com ${safePet}.`;
+      break;
+
+    case 'funny_joke':
+      stats.funnyCount += 1;
+      if (rel.hostility >= 55) {
+        dFriend = -2;
+        dHostility = 4;
+        petMentalDelta = -2;
+        speechLine = `Não estou com cabeça para piadinha agora.`;
+        summary = `Piada falhou por causa do clima tenso.`;
+      } else {
+        dFriend = 7;
+        dSympathy = 6;
+        dHostility = -3;
+        petMentalDelta = 7;
+        petAffinityDelta = 1;
+        speechLine = `Haha! Essa foi boa demais! Até o ${safePet} deu risada!`;
+        summary = `Deu boas risadas com piadas de ${safePet}.`;
+      }
+      break;
+
+    case 'funny_tease_rival':
+      stats.funnyCount += 1;
+      dFriend = 4;
+      dHostility = 7;
+      dSympathy = 2;
+      petMentalDelta = 4;
+      speechLine = `Ah é?! Pois pode apostar que na próxima competição eu ganho de você e do ${safePet}!`;
+      summary = `Troca de provocações divertidas e rivalidade amigável.`;
+      break;
+
+    case 'romantic_flirt':
+      stats.romanticCount += 1;
+      if (rel.hostility >= 40) {
+        dRomance = -3;
+        dHostility = 6;
+        dFriend = -3;
+        petMentalDelta = -2;
+        speechLine = adultMode
+          ? `Sério que você manda essa depois do jeito que me tratou? Menos, né.`
+          : `Desculpa, mas do jeito que estamos hoje isso soou bem estranho.`;
+        summary = `Flerte rejeitado pelo excesso de atrito.`;
+      } else if (rel.friendship < 10) {
+        dRomance = 2;
+        dHostility = 3;
+        speechLine = `Opa, calma aí! A gente mal se conhece direito ainda, haha.`;
+        summary = `Flerte precoce causou leve surpresa.`;
+      } else {
+        dRomance = 8;
+        dFriend = 3;
+        dSympathy = 4;
+        dHostility = -2;
+        petMentalDelta = 5;
+        petAffinityDelta = 1;
+        speechLine = adultMode
+          ? `Eita... falando assim de pertinho você me deixa sem jeito, sabia?`
+          : `Nossa, você tem um jeitinho todo especial... adorei ouvir isso!`;
+        summary = `Flerte charmoso correspondido (+Romance).`;
+      }
+      break;
+
+    case 'romantic_gift_smile':
+      stats.romanticCount += 1;
+      dRomance = 10;
+      dFriend = 4;
+      dTrust = 5;
+      dHostility = -3;
+      petMentalDelta = 6;
+      petAffinityDelta = 1.5;
+      speechLine = `Meu coração até acelerou agora... que momento especial com você aqui.`;
+      summary = `Momento carinhoso e apaixonado (+Romance).`;
+      break;
+
+    case 'romantic_date_proposal':
+      stats.romanticCount += 1;
+      dRomance = 14;
+      dFriend = 6;
+      dTrust = 7;
+      dHostility = -5;
+      petMentalDelta = 8;
+      petAffinityDelta = 2;
+      speechLine =
+        rel.romance + dRomance >= 90
+          ? `Sim, mil vezes sim! Somos inseparáveis agora — mal posso esperar pelo nosso futuro juntos!`
+          : `Eu também sinto o mesmo! Vamos assumir esse romance pra valer!`;
+      summary =
+        rel.romance + dRomance >= 90
+          ? `Aliança e vínculo de Cônjuge celebrados!`
+          : `Declaração romântica e compromisso fortalecido!`;
+      break;
+
+    case 'hostile_ignore':
+      stats.ignoreCount += 1;
+      dHostility = 9;
+      dFriend = -5;
+      dRomance = -4;
+      dTrust = -4;
+      petMentalDelta = -3;
+      speechLine = `Ei! Vai me deixar falando sozinho assim mesmo? Que falta de educação!`;
+      summary = `Foi ignorado(a) friamente por ${safePet}.`;
+      break;
+
+    case 'hostile_provoke':
+      stats.conflictCount += 1;
+      dHostility = 12;
+      dFriend = -7;
+      dRomance = -6;
+      dSympathy = -6;
+      petMentalDelta = -4;
+      petAffinityDelta = -0.5;
+      speechLine = adultMode
+        ? `Quer provocar, é? Olha o tamanho da sua língua antes de testar minha paciência!`
+        : `Qual é a sua?! Não precisa falar nesse tom comigo!`;
+      summary = `Discussão acalorada após provocação.`;
+      break;
+
+    case 'hostile_insult':
+      stats.conflictCount += adultMode ? 2 : 1;
+      dHostility = adultMode ? 18 : 14;
+      dFriend = adultMode ? -12 : -9;
+      dRomance = adultMode ? -10 : -8;
+      dTrust = adultMode ? -10 : -7;
+      dSympathy = adultMode ? -10 : -7;
+      petMentalDelta = adultMode ? -7 : -5;
+      petAffinityDelta = -1;
+      speechLine = adultMode
+        ? `Vai tomar no meio do seu juízo! Fala direito comigo, porra, ou desaparece da minha frente!`
+        : `Nossa, que grosseria pesada! Não quero papo com você assim!`;
+      summary = adultMode
+        ? `Briga pesada (+18) com xingamentos e hostilidade alta.`
+        : `Resposta agressiva gerou conflito sério.`;
+      break;
+  }
+
+  const nextRel = {
+    friendship: Math.max(0, Math.min(100, rel.friendship + dFriend)),
+    romance: Math.max(0, Math.min(100, rel.romance + dRomance)),
+    hostility: Math.max(0, Math.min(100, rel.hostility + dHostility)),
+    trust: Math.max(0, Math.min(100, rel.trust + dTrust)),
+    sympathy: Math.max(0, Math.min(100, rel.sympathy + dSympathy)),
+  };
+
+  const deltas: string[] = [];
+  if (dFriend !== 0) deltas.push(`${dFriend > 0 ? '+' : ''}${dFriend} Amizade`);
+  if (dRomance !== 0) deltas.push(`${dRomance > 0 ? '+' : ''}${dRomance} Romance`);
+  if (dHostility !== 0) deltas.push(`${dHostility > 0 ? '+' : ''}${dHostility} Hostilidade`);
+
+  const record: CityResidentInteractionRecord = {
+    id: `soc-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    summary,
+    timestamp: nowMs,
+  };
+
+  const updatedResident: CityResident = {
+    ...target,
+    relationship: nextRel,
+    socialStats: stats,
+    interactionHistory: [record, ...target.interactionHistory].slice(0, 30),
+  };
+
+  const nextResidents = [...state.residents] as [CityResident, CityResident, CityResident];
+  nextResidents[idx] = updatedResident;
+
+  return {
+    nextState: {
+      ...state,
+      residents: nextResidents,
+    },
+    resident: updatedResident,
+    ok: true,
+    message: `${action.emoji} ${action.label} (${deltas.join(' · ')})`,
+    speechLine,
+    petMentalDelta,
+    petAffinityDelta,
+    tone: action.tone,
+  };
+}
+
+export function canInviteResidentForOuting(
+  resident: CityResident,
+  status: ResidentLocationStatus,
+  mode: ParkOutingMode,
+  petIsWorking: boolean
+): { ok: boolean; reason?: string } {
+  if (petIsWorking) {
+    return {
+      ok: false,
+      reason: 'Seu pet está em turno no trabalho agora! Aguarde o fim do expediente.',
+    };
+  }
+  if (!resident.hasMet) {
+    return {
+      ok: false,
+      reason: 'Cumprimente e conheça este morador primeiro no parque.',
+    };
+  }
+  if (status === 'working' || status === 'at_cart') {
+    return {
+      ok: false,
+      reason:
+        status === 'at_cart'
+          ? `${resident.name} está trabalhando no Carrinho de Sorvetes agora (09h–18h). Convide fora do expediente ou na folga!`
+          : `${resident.name} está cumprindo turno de trabalho no momento.`,
+    };
+  }
+  const { friendship, romance, hostility } = resident.relationship;
+  if (mode === 'outing') {
+    if (hostility >= 50) {
+      return {
+        ok: false,
+        reason: `${resident.name} está com muita hostilidade (${hostility}/100) para aceitar sair agora.`,
+      };
+    }
+    if (friendship < 25) {
+      return {
+        ok: false,
+        reason: `Requer vínculo amigável (Colega · Amizade ≥ 25) para convidar para Sair / Rolê.`,
+      };
+    }
+    return { ok: true };
+  }
+  // mode === 'date'
+  if (hostility >= 45) {
+    return {
+      ok: false,
+      reason: `${resident.name} não aceita um encontro enquanto houver tanto atrito (${hostility}/100).`,
+    };
+  }
+  if (romance < 10) {
+    return {
+      ok: false,
+      reason: `Requer interesse romântico/paquera (Romance ≥ 10) para convidar para Encontro.`,
+    };
+  }
+  return { ok: true };
+}
+
+export function applyParkOutingActivity(
+  state: CityResidentsSaveState,
+  residentId: string,
+  mode: ParkOutingMode,
+  activity: ParkOutingActivityId,
+  petName: string,
+  nowMs: number = Date.now()
+): {
+  nextState: CityResidentsSaveState;
+  resident: CityResident | null;
+  speechLine: string;
+  deltaSummary: string;
+  affinityGain: number;
+} {
+  const idx = state.residents.findIndex((r) => r.id === residentId);
+  if (idx < 0) {
+    return {
+      nextState: state,
+      resident: null,
+      speechLine: 'Que passeio gostoso!',
+      deltaSummary: '',
+      affinityGain: 0,
+    };
+  }
+
+  const target = state.residents[idx];
+  const rel = { ...target.relationship };
+  const stats: CityResidentSocialStats = {
+    ...(target.socialStats ?? createDefaultSocialStats()),
+    lastInteractionAt: nowMs,
+  };
+  const safePet = petName.trim() || 'seu pet';
+
+  let dFriend = 0;
+  let dRomance = 0;
+  let dHostility = -4;
+  let dTrust = 4;
+  let dSympathy = 5;
+  let affinityGain = 3;
+  let speechLine = '';
+  let summary = '';
+
+  if (activity === 'ice_cream') {
+    dFriend = mode === 'outing' ? 10 : 6;
+    dRomance = mode === 'date' ? 10 : 2;
+    affinityGain = 4;
+    speechLine =
+      mode === 'date'
+        ? `Dividir um sorvete geladinho aqui no parque com você é o meu programa favorito!`
+        : `Tomar sorvete no parque com você e o ${safePet} não tem preço!`;
+    summary =
+      mode === 'date'
+        ? `Tomaram sorvete juntos em encontro romântico no parque.`
+        : `Tomaram sorvete juntos durante o rolê no parque.`;
+  } else if (activity === 'trail_bridge') {
+    dFriend = mode === 'outing' ? 9 : 6;
+    dRomance = mode === 'date' ? 9 : 1;
+    affinityGain = 3.5;
+    speechLine =
+      mode === 'date'
+        ? `A vista da ponte e da trilha fica mil vezes mais bonita com você ao meu lado.`
+        : `Que caminhada revigorante pela trilha e pela ponte!`;
+    summary =
+      mode === 'date'
+        ? `Passearam pela trilha e ponte em encontro romântico.`
+        : `Passearam juntos pela trilha e ponte do parque.`;
+  } else {
+    // benches
+    stats.deepTalkCount += 1;
+    dFriend = mode === 'outing' ? 10 : 6;
+    dRomance = mode === 'date' ? 11 : 2;
+    dTrust = 6;
+    affinityGain = 4;
+    speechLine =
+      mode === 'date'
+        ? `Sentar aqui no banco conversando sem pressa faz o tempo parar com você...`
+        : `Que papo bom aqui nos bancos do parque! Valeu demais pelo rolê!`;
+    summary =
+      mode === 'date'
+        ? `Conversa íntima e romântica nos bancos do parque.`
+        : `Conversaram bastante nos bancos do parque.`;
+  }
+
+  const nextRel = {
+    friendship: Math.max(0, Math.min(100, rel.friendship + dFriend)),
+    romance: Math.max(0, Math.min(100, rel.romance + dRomance)),
+    hostility: Math.max(0, Math.min(100, rel.hostility + dHostility)),
+    trust: Math.max(0, Math.min(100, rel.trust + dTrust)),
+    sympathy: Math.max(0, Math.min(100, rel.sympathy + dSympathy)),
+  };
+
+  const record: CityResidentInteractionRecord = {
+    id: `out-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+    kind: mode === 'date' ? 'date' : 'outing',
+    summary,
+    timestamp: nowMs,
+  };
+
+  const updatedResident: CityResident = {
+    ...target,
+    relationship: nextRel,
+    socialStats: stats,
+    interactionHistory: [record, ...target.interactionHistory].slice(0, 30),
+  };
+
+  const nextResidents = [...state.residents] as [CityResident, CityResident, CityResident];
+  nextResidents[idx] = updatedResident;
+
+  const parts = [`+${dFriend} Amizade`];
+  if (dRomance > 0) parts.push(`+${dRomance} Romance`);
+  parts.push('-4 Atrito');
+
+  return {
+    nextState: {
+      ...state,
+      residents: nextResidents,
+    },
+    resident: updatedResident,
+    speechLine,
+    deltaSummary: parts.join(' · '),
+    affinityGain,
+  };
+}
+
+export function completeParkOutingSession(
+  state: CityResidentsSaveState,
+  outing: ActiveParkOuting,
+  petName: string,
+  nowMs: number = Date.now()
+): {
+  nextState: CityResidentsSaveState;
+  resident: CityResident | null;
+  bonusSummary: string;
+} {
+  const idx = state.residents.findIndex((r) => r.id === outing.residentId);
+  if (idx < 0) {
+    return { nextState: state, resident: null, bonusSummary: '' };
+  }
+  const target = state.residents[idx];
+  const stats: CityResidentSocialStats = {
+    ...(target.socialStats ?? createDefaultSocialStats()),
+    lastInteractionAt: nowMs,
+  };
+  const hadActivities = outing.activitiesDone.length > 0;
+  if (outing.mode === 'date') {
+    stats.dateCount += 1;
+  } else {
+    stats.outingCount += 1;
+  }
+
+  const dFriend = hadActivities ? (outing.mode === 'outing' ? 6 : 4) : 2;
+  const dRomance = hadActivities && outing.mode === 'date' ? 7 : 0;
+  const safePet = petName.trim() || 'seu pet';
+
+  const nextRel = {
+    ...target.relationship,
+    friendship: Math.min(100, target.relationship.friendship + dFriend),
+    romance: Math.min(100, target.relationship.romance + dRomance),
+    hostility: Math.max(0, target.relationship.hostility - (hadActivities ? 3 : 1)),
+  };
+
+  const record: CityResidentInteractionRecord = {
+    id: `endout-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+    kind: outing.mode === 'date' ? 'date' : 'outing',
+    summary:
+      outing.mode === 'date'
+        ? `Concluiu um Encontro com ${safePet} (${outing.activitiesDone.length} atividade(s) no parque).`
+        : `Concluiu um Rolê no parque com ${safePet} (${outing.activitiesDone.length} atividade(s)).`,
+    timestamp: nowMs,
+  };
+
+  const updatedResident: CityResident = {
+    ...target,
+    relationship: nextRel,
+    socialStats: stats,
+    interactionHistory: [record, ...target.interactionHistory].slice(0, 30),
+  };
+  const nextResidents = [...state.residents] as [CityResident, CityResident, CityResident];
+  nextResidents[idx] = updatedResident;
+
+  return {
+    nextState: {
+      ...state,
+      residents: nextResidents,
+    },
+    resident: updatedResident,
+    bonusSummary:
+      dRomance > 0
+        ? `+${dFriend} Amizade · +${dRomance} Romance`
+        : `+${dFriend} Amizade`,
+  };
 }
 
 export function applyResidentGreeting(
@@ -792,9 +1781,9 @@ export function applyResidentGreeting(
     typeof target.lastGreetedAt === 'number' &&
     nowMs - target.lastGreetedAt < 2 * 60 * 1000;
 
-  const deltaFriend = isFirstContact ? 6 : recentGreet ? 0 : 3;
-  const deltaTrust = isFirstContact ? 4 : recentGreet ? 0 : 2;
-  const deltaSympathy = isFirstContact ? 5 : recentGreet ? 0 : 2;
+  const deltaFriend = isFirstContact ? 8 : recentGreet ? 0 : 4;
+  const deltaTrust = isFirstContact ? 5 : recentGreet ? 0 : 2;
+  const deltaSympathy = isFirstContact ? 6 : recentGreet ? 0 : 2;
 
   const safePet = petName.trim() || 'seu pet';
   const roleLabel =
@@ -826,11 +1815,12 @@ export function applyResidentGreeting(
     lastGreetedAt: nowMs,
     greetCount: target.greetCount + 1,
     relationship: {
+      ...target.relationship,
       friendship: Math.min(100, target.relationship.friendship + deltaFriend),
       trust: Math.min(100, target.relationship.trust + deltaTrust),
       sympathy: Math.min(100, target.relationship.sympathy + deltaSympathy),
     },
-    interactionHistory: [record, ...target.interactionHistory].slice(0, 20),
+    interactionHistory: [record, ...target.interactionHistory].slice(0, 30),
   };
 
   const nextResidents = [...state.residents] as [CityResident, CityResident, CityResident];
@@ -882,11 +1872,12 @@ export function applyResidentIceCreamPurchase(
     firstMetAt: target.firstMetAt ?? nowMs,
     iceCreamsBought: target.iceCreamsBought + 1,
     relationship: {
-      friendship: Math.min(100, target.relationship.friendship + 4),
-      trust: Math.min(100, target.relationship.trust + 3),
+      ...target.relationship,
+      friendship: Math.min(100, target.relationship.friendship + 5),
+      trust: Math.min(100, target.relationship.trust + 4),
       sympathy: Math.min(100, target.relationship.sympathy + 4),
     },
-    interactionHistory: [record, ...target.interactionHistory].slice(0, 20),
+    interactionHistory: [record, ...target.interactionHistory].slice(0, 30),
   };
 
   const nextResidents = [...state.residents] as [CityResident, CityResident, CityResident];

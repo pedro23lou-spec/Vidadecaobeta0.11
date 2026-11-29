@@ -87,9 +87,15 @@ import {
   TOOLKIT_SHOP_PRICE,
 } from './services/lifeSystems';
 import {
+  applyParkOutingActivity,
   applyResidentGreeting,
   applyResidentIceCreamPurchase,
+  applyResidentSocialAction,
+  canInviteResidentForOuting,
+  completeParkOutingSession,
   generateCityResidentsState,
+  getResidentParkStatus,
+  isVendorOnCartSchedule,
   sanitizeCityResidentsState,
   syncCityResidentsWindows,
 } from './services/cityResidents';
@@ -113,11 +119,14 @@ import {
 import type {
   AccessoryStyle,
   AchievementUnlockMap,
+  ActiveParkOuting,
   ArtworkEntry,
   BackFeature,
   BodyShape,
   BookProgressEntry,
   ChatMessage,
+  CityResidentSocialActionId,
+  CityResidentSocialTone,
   CityResidentsSaveState,
   DailyWish,
   DailyWishKind,
@@ -146,6 +155,8 @@ import type {
   MailboxState,
   MessSpot,
   PantryInventory,
+  ParkOutingActivityId,
+  ParkOutingMode,
   PetAppearance,
   PetGender,
   PetPersonalityCounters,
@@ -2284,6 +2295,9 @@ export default function App() {
   const [activeScene, setActiveScene] = useState<'home' | 'park'>('home');
   const activeSceneRef = useRef<'home' | 'park'>('home');
   activeSceneRef.current = activeScene;
+  const [activeParkOuting, setActiveParkOuting] = useState<ActiveParkOuting | null>(null);
+  const activeParkOutingRef = useRef<ActiveParkOuting | null>(null);
+  activeParkOutingRef.current = activeParkOuting;
   const [petCityLocation, setPetCityLocation] = useState<CityPlaceId>('home');
   const petCityLocationRef = useRef<CityPlaceId>('home');
   petCityLocationRef.current = petCityLocation;
@@ -10902,6 +10916,8 @@ export default function App() {
     setCityMapOpen(false);
     setShopOpen(false);
     setWorkGateOpen(false);
+    setActiveParkOuting(null);
+    activeParkOutingRef.current = null;
     setActiveScene('home');
     setPetCityLocation('home');
     petCityLocationRef.current = 'home';
@@ -11077,6 +11093,8 @@ export default function App() {
       addFloatingNotice(pet.x, pet.y - 34, 'Recusou trabalhar (Emburrado!)', '#DC2626');
       return;
     }
+    setActiveParkOuting(null);
+    activeParkOutingRef.current = null;
     if (petCityLocationRef.current !== 'home') {
       pet.state = 'WORKING';
       pet.path = [];
@@ -15262,6 +15280,8 @@ export default function App() {
         const restoredResidents = loadStoredCityResidents();
         cityResidentsRef.current = restoredResidents;
         setCityResidents(restoredResidents);
+        setActiveParkOuting(null);
+        activeParkOutingRef.current = null;
         lastContextualGreetingRef.current = null;
 
         const restoredWishes = loadStoredDailyWishes(
@@ -15503,6 +15523,8 @@ export default function App() {
     setInventoryInitialCategory(null);
     setBuildMode(false);
     setCityMapOpen(false);
+    setActiveParkOuting(null);
+    activeParkOutingRef.current = null;
     setActiveScene('home');
     setPetCityLocation('home');
     petCityLocationRef.current = 'home';
@@ -15878,6 +15900,290 @@ export default function App() {
     [applyAffinityGain, persistPetSnapshot, triggerHudBubble]
   );
 
+  const handleResidentSocialAction = useCallback(
+    (residentId: string, actionId: CityResidentSocialActionId) => {
+      const pet = petRef.current;
+      const res = applyResidentSocialAction(
+        cityResidentsRef.current,
+        residentId,
+        actionId,
+        pet.name,
+        adultModeRef.current,
+        Date.now()
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: res.message,
+          speechLine: res.speechLine,
+          tone: res.tone,
+        };
+      }
+
+      cityResidentsRef.current = res.nextState;
+      setCityResidents(res.nextState);
+      pet.secondsWithoutAttention = 0;
+
+      if (res.petMentalDelta !== 0) {
+        pet.mentalEnergy = Math.max(0, Math.min(100, pet.mentalEnergy + res.petMentalDelta));
+      }
+      if (res.petAffinityDelta > 0) {
+        applyAffinityGain(pet, res.petAffinityDelta);
+      } else if (res.petAffinityDelta < 0) {
+        pet.affinity = Math.max(0, Math.min(100, pet.affinity + res.petAffinityDelta));
+      }
+
+      if (res.tone === 'hostile') {
+        if (res.petAffinityDelta < 0 || adultModeRef.current) {
+          pet.grumpyTimer = Math.max(pet.grumpyTimer ?? 0, 2.6);
+        }
+        soundFx.playStartle();
+      } else {
+        pet.happyEyesTimer = Math.max(pet.happyEyesTimer, 2.0);
+        if (res.tone === 'romantic') {
+          soundFx.playCheer();
+        } else {
+          soundFx.playPlace();
+        }
+      }
+
+      if (res.resident) {
+        const bubblePrefix =
+          res.tone === 'romantic'
+            ? '💘'
+            : res.tone === 'funny'
+              ? '😂'
+              : res.tone === 'hostile'
+                ? '💢'
+                : '💬';
+        triggerHudBubble(`${bubblePrefix} ${res.resident.name}: "${res.speechLine}"`, 'speech');
+      }
+
+      setHudStats((prev) => ({
+        ...prev,
+        mentalEnergy: pet.mentalEnergy,
+        affinity: pet.affinity,
+        grumpyTimer: pet.grumpyTimer ?? 0,
+        mood: describePetMood(pet),
+      }));
+      persistPetSnapshot(pet);
+
+      return {
+        ok: true,
+        message: res.message,
+        speechLine: res.speechLine,
+        tone: res.tone,
+      };
+    },
+    [applyAffinityGain, persistPetSnapshot, triggerHudBubble]
+  );
+
+  const handleInviteResidentOuting = useCallback(
+    (residentId: string, mode: ParkOutingMode) => {
+      const pet = petRef.current;
+      const synced = syncCityResidentsWindows(cityResidentsRef.current, Date.now());
+      if (synced.changed) {
+        cityResidentsRef.current = synced.nextState;
+        setCityResidents(synced.nextState);
+      }
+      const target = synced.nextState.residents.find((r) => r.id === residentId);
+      if (!target) {
+        return { ok: false, message: 'Morador não encontrado.' };
+      }
+
+      const status = getResidentParkStatus(target, new Date());
+      const check = canInviteResidentForOuting(
+        target,
+        status,
+        mode,
+        pet.state === 'WORKING'
+      );
+      if (!check.ok) {
+        return {
+          ok: false,
+          message: check.reason ?? 'Não foi possível convidar agora.',
+        };
+      }
+
+      const outing: ActiveParkOuting = {
+        residentId: target.id,
+        mode,
+        startedAt: Date.now(),
+        activitiesDone: [],
+        affinityEarned: 0,
+      };
+      activeParkOutingRef.current = outing;
+      setActiveParkOuting(outing);
+      setCityMapOpen(false);
+      setSelectedFurnitureId(null);
+      setPetCityLocation('parque');
+      petCityLocationRef.current = 'parque';
+      setActiveScene('park');
+      completeWish('park_outing');
+
+      soundFx.playCheer();
+      const msg =
+        mode === 'date'
+          ? `💘 ${target.name} aceitou seu convite para um Encontro no Parque!`
+          : `🎉 ${target.name} topou dar um Rolê no Parque com vocês!`;
+      triggerHudBubble(msg, 'speech');
+
+      return { ok: true, message: msg };
+    },
+    [completeWish, triggerHudBubble]
+  );
+
+  const handleParkOutingActivity = useCallback(
+    (activity: ParkOutingActivityId) => {
+      const pet = petRef.current;
+      const outing = activeParkOutingRef.current;
+      if (!outing) {
+        return { ok: false, message: 'Nenhum rolê ou encontro ativo no momento.' };
+      }
+      if (pet.state === 'WORKING') {
+        return {
+          ok: false,
+          message: 'Aguarde o fim do turno ativo antes de realizar atividades juntos.',
+        };
+      }
+
+      if (activity === 'ice_cream') {
+        const vendor = cityResidentsRef.current.residents.find(
+          (r) => r.role === 'sorveteiro'
+        );
+        const nowDate = new Date();
+        if (vendor && vendor.id === outing.residentId) {
+          return {
+            ok: false,
+            message: `${vendor.name} está acompanhando você no passeio agora, então o carrinho está fechado.`,
+          };
+        }
+        if (!vendor || !isVendorOnCartSchedule(vendor, nowDate)) {
+          return {
+            ok: false,
+            message:
+              'Carrinho de sorvetes fechado agora (funciona 09h–18h, exceto dia de folga do sorveteiro).',
+          };
+        }
+        const sharedPrice = 14;
+        if (coinsRef.current < sharedPrice) {
+          return {
+            ok: false,
+            message: `Moedas insuficientes! Tomar sorvete juntos custa ${sharedPrice} moedas.`,
+          };
+        }
+        const nextCoins = coinsRef.current - sharedPrice;
+        coinsRef.current = nextCoins;
+        setCoins(nextCoins);
+        pet.hunger = Math.min(100, pet.hunger + 16);
+        pet.mentalEnergy = Math.min(100, pet.mentalEnergy + 18);
+        pet.happinessPoints = (pet.happinessPoints ?? 0) + 12;
+        pet.lifetimeHappinessPoints = (pet.lifetimeHappinessPoints ?? 0) + 12;
+        pet.unlockedHappinessRewards = getActiveHappinessRewards(pet.happinessPoints);
+        pet.bathroomUrgency = Math.min(100, (pet.bathroomUrgency ?? 0) + 6);
+      } else if (activity === 'trail_bridge') {
+        pet.mentalEnergy = Math.min(100, pet.mentalEnergy + 14);
+        pet.health = Math.min(100, pet.health + 10);
+        pet.energy = Math.max(0, pet.energy - 6);
+      } else {
+        pet.mentalEnergy = Math.min(100, pet.mentalEnergy + 12);
+        pet.energy = Math.min(100, pet.energy + 8);
+      }
+
+      const res = applyParkOutingActivity(
+        cityResidentsRef.current,
+        outing.residentId,
+        outing.mode,
+        activity,
+        pet.name,
+        Date.now()
+      );
+      cityResidentsRef.current = res.nextState;
+      setCityResidents(res.nextState);
+
+      pet.secondsWithoutAttention = 0;
+      pet.happyEyesTimer = Math.max(pet.happyEyesTimer, 2.5);
+      applyAffinityGain(pet, res.affinityGain);
+
+      const updatedActivities = outing.activitiesDone.includes(activity)
+        ? outing.activitiesDone
+        : [...outing.activitiesDone, activity];
+      const nextOuting: ActiveParkOuting = {
+        ...outing,
+        activitiesDone: updatedActivities,
+        affinityEarned: outing.affinityEarned + res.affinityGain,
+      };
+      activeParkOutingRef.current = nextOuting;
+      setActiveParkOuting(nextOuting);
+
+      completeWish('park_outing');
+      soundFx.playCheer();
+      if (res.resident) {
+        triggerHudBubble(
+          `${outing.mode === 'date' ? '💘' : '🎉'} ${res.resident.name}: "${res.speechLine}"`,
+          'speech'
+        );
+      }
+
+      setHudStats((prev) => ({
+        ...prev,
+        hunger: pet.hunger,
+        energy: pet.energy,
+        mentalEnergy: pet.mentalEnergy,
+        health: pet.health,
+        happinessPoints: pet.happinessPoints ?? 0,
+        unlockedHappinessRewards: [...(pet.unlockedHappinessRewards ?? [])],
+        bathroomUrgency: pet.bathroomUrgency ?? 0,
+        affinity: pet.affinity,
+        mood: describePetMood(pet),
+      }));
+      persistPetSnapshot(pet);
+
+      return {
+        ok: true,
+        message: `${outing.mode === 'date' ? '💘' : '🎉'} ${res.deltaSummary}`,
+      };
+    },
+    [applyAffinityGain, completeWish, persistPetSnapshot, triggerHudBubble]
+  );
+
+  const handleFinishParkOuting = useCallback(() => {
+    const pet = petRef.current;
+    const outing = activeParkOutingRef.current;
+    if (!outing) {
+      return { ok: false, message: 'Nenhum passeio ativo para encerrar.' };
+    }
+
+    const done = completeParkOutingSession(
+      cityResidentsRef.current,
+      outing,
+      pet.name,
+      Date.now()
+    );
+    cityResidentsRef.current = done.nextState;
+    setCityResidents(done.nextState);
+    activeParkOutingRef.current = null;
+    setActiveParkOuting(null);
+
+    applyAffinityGain(pet, 2);
+    completeWish('park_outing');
+    soundFx.playPlace();
+
+    const message = done.resident
+      ? `👋 ${outing.mode === 'date' ? 'Encontro' : 'Rolê'} com ${done.resident.name} concluído! (${done.bonusSummary})`
+      : '👋 Passeio encerrado com sucesso!';
+    triggerHudBubble(message, 'speech');
+
+    setHudStats((prev) => ({
+      ...prev,
+      affinity: pet.affinity,
+      mood: describePetMood(pet),
+    }));
+    persistPetSnapshot(pet);
+
+    return { ok: true, message };
+  }, [applyAffinityGain, completeWish, persistPetSnapshot, triggerHudBubble]);
+
   return (
     <div className="fixed inset-0 w-full h-[100dvh] overflow-hidden select-none bg-[#1E1A16]">
       {activeScene === 'home' && (
@@ -16204,9 +16510,16 @@ export default function App() {
           coins={coins}
           hasFishingKit={hasFishingKit}
           isWorking={hudStats.state === 'WORKING'}
+          houseTier={houseTier}
+          adultMode={adultMode}
           residents={cityResidents.residents}
+          activeOuting={activeParkOuting}
           onSyncResidentWindows={handleSyncResidentWindows}
           onGreetResident={handleGreetParkResident}
+          onSocialAction={handleResidentSocialAction}
+          onInviteOuting={handleInviteResidentOuting}
+          onOutingActivity={handleParkOutingActivity}
+          onFinishOuting={handleFinishParkOuting}
           onBuyIceCream={handleBuyParkIceCream}
           onBackHome={handleReturnHomeFromCity}
           onOpenCityMap={() => setCityMapOpen(true)}
@@ -16993,6 +17306,16 @@ export default function App() {
         isWorking={hudStats.state === 'WORKING'}
         hasGardeningKit={hasGardeningKit}
         hasFishingKit={hasFishingKit}
+        houseTier={houseTier}
+        adultMode={adultMode}
+        coins={coins}
+        residents={cityResidents.residents}
+        activeOutingResidentId={activeParkOuting?.residentId ?? null}
+        onSyncResidentWindows={handleSyncResidentWindows}
+        onGreetResident={handleGreetParkResident}
+        onSocialAction={handleResidentSocialAction}
+        onInviteOuting={handleInviteResidentOuting}
+        onBuyIceCream={handleBuyParkIceCream}
         initialPetPos={cityMapPetPos}
         onPetMapPosChange={(pos, placeId) => {
           setCityMapPetPos(pos);

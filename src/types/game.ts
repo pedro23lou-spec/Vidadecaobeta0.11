@@ -866,13 +866,104 @@ export interface PetResidentCatalogEntry {
 
 export interface CityResidentRelationshipAxes {
   friendship: number;
+  romance: number;
+  hostility: number;
   trust: number;
   sympathy: number;
 }
 
+export type FriendshipStageId =
+  | 'desconhecido'
+  | 'conhecido'
+  | 'colega'
+  | 'amigo'
+  | 'melhor_amigo';
+
+export type RomanceStageId =
+  | 'sem_interesse'
+  | 'paquera'
+  | 'interesse_romantico'
+  | 'ficante'
+  | 'namorado'
+  | 'conjuge';
+
+export type HostilityStageId =
+  | 'sem_atrito'
+  | 'desgosto'
+  | 'desafeto'
+  | 'inimigo';
+
+export type ComplementaryBondId =
+  | 'colega_trabalho'
+  | 'confidente_role'
+  | 'rivais_amigaveis'
+  | 'desconfianca_rixa';
+
+export interface ComplementaryBondBadge {
+  id: ComplementaryBondId;
+  label: string;
+  emoji: string;
+  tone: 'sky' | 'emerald' | 'amber' | 'rose';
+  description: string;
+}
+
+export type CityResidentSocialTone = 'friendly' | 'funny' | 'romantic' | 'hostile';
+
+export type CityResidentSocialActionId =
+  | 'friendly_chat'
+  | 'friendly_compliment'
+  | 'friendly_work_tips'
+  | 'friendly_confide'
+  | 'funny_joke'
+  | 'funny_tease_rival'
+  | 'romantic_flirt'
+  | 'romantic_gift_smile'
+  | 'romantic_date_proposal'
+  | 'hostile_ignore'
+  | 'hostile_provoke'
+  | 'hostile_insult';
+
+export interface CityResidentSocialStats {
+  workTalkCount: number;
+  funnyCount: number;
+  deepTalkCount: number;
+  romanticCount: number;
+  conflictCount: number;
+  ignoreCount: number;
+  outingCount: number;
+  dateCount: number;
+  lastInteractionAt?: number;
+}
+
+export interface CityResidentCohabitationMeta {
+  requiredHouseLevel: 3;
+  cohabiting: boolean;
+  futureMoveInNote: string;
+}
+
+export type ParkOutingMode = 'outing' | 'date';
+
+export type ParkOutingActivityId = 'ice_cream' | 'trail_bridge' | 'benches';
+
+export interface ActiveParkOuting {
+  residentId: string;
+  mode: ParkOutingMode;
+  startedAt: number;
+  activitiesDone: ParkOutingActivityId[];
+  affinityEarned: number;
+}
+
 export interface CityResidentInteractionRecord {
   id: string;
-  kind: 'greet' | 'ice_cream';
+  kind:
+    | 'greet'
+    | 'ice_cream'
+    | 'friendly'
+    | 'funny'
+    | 'romantic'
+    | 'hostile'
+    | 'outing'
+    | 'date';
   summary: string;
   timestamp: number;
 }
@@ -897,6 +988,8 @@ export interface CityResident {
   greetCount: number;
   iceCreamsBought: number;
   relationship: CityResidentRelationshipAxes;
+  socialStats: CityResidentSocialStats;
+  cohabitation: CityResidentCohabitationMeta;
   interactionHistory: CityResidentInteractionRecord[];
   parkRoll: CityResidentParkRoll;
   /** Prepared for future phases (house interior/visiting still blocked in Phase 1A) */
@@ -933,4 +1026,5 @@ export interface IceCreamMenuItem {
   affinityGain: number;
   description: string;
 }
+
 

@@ -18,8 +18,26 @@ import {
   type CityLandmark,
   type CityWorkContext,
 } from '../world/cityData';
-import type { AccessoryStyle, PetAppearance, Vec2 } from '../types/game';
+import type {
+  AccessoryStyle,
+  CityResident,
+  CityResidentSocialActionId,
+  CityResidentSocialTone,
+  HouseTier,
+  IceCreamMenuItem,
+  ParkOutingMode,
+  PetAppearance,
+  Vec2,
+} from '../types/game';
+import {
+  getComplementaryBonds,
+  getRelationshipTierLabel,
+  getResidentParkStatus,
+  getResidentStatusLabel,
+  isVendorOnCartSchedule,
+} from '../services/cityResidents';
 import type { ShopTab, StoreVenue } from './ShopModal';
+import { ParkResidentModal, ResidentPortrait } from './ParkResidentModal';
 import { PetPortrait } from './PetPortrait';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
 
@@ -41,6 +59,41 @@ interface CityMapModalProps {
   isWorking: boolean;
   hasGardeningKit: boolean;
   hasFishingKit: boolean;
+  houseTier: HouseTier;
+  adultMode: boolean;
+  coins: number;
+  residents: CityResident[];
+  activeOutingResidentId?: string | null;
+  onSyncResidentWindows?: () => void;
+  onGreetResident: (residentId: string) => {
+    ok: boolean;
+    speechLine: string;
+    firstContact: boolean;
+  };
+  onSocialAction: (
+    residentId: string,
+    actionId: CityResidentSocialActionId
+  ) => {
+    ok: boolean;
+    message: string;
+    speechLine: string;
+    tone: CityResidentSocialTone;
+  };
+  onInviteOuting: (
+    residentId: string,
+    mode: ParkOutingMode
+  ) => {
+    ok: boolean;
+    message: string;
+  };
+  onBuyIceCream: (
+    residentId: string,
+    item: IceCreamMenuItem
+  ) => {
+    ok: boolean;
+    message: string;
+    speechLine?: string;
+  };
   initialPetPos?: Vec2;
   onPetMapPosChange?: (pos: Vec2, placeId: CityPlaceId) => void;
   onGoHome: () => void;
@@ -388,6 +441,16 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
   isWorking,
   hasGardeningKit,
   hasFishingKit,
+  houseTier,
+  adultMode,
+  coins,
+  residents,
+  activeOutingResidentId = null,
+  onSyncResidentWindows,
+  onGreetResident,
+  onSocialAction,
+  onInviteOuting,
+  onBuyIceCream,
   initialPetPos,
   onPetMapPosChange,
   onGoHome,
@@ -397,6 +460,8 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
 }) => {
   const [selectedHouse, setSelectedHouse] = useState<CityHouse | null>(null);
   const [arrivalMenu, setArrivalMenu] = useState<WalkAction | null>(null);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
 
   const [petPos, setPetPos] = useState<Vec2>(() => initialPetPos ?? { x: PLAYER_HOME.doorX, y: PLAYER_HOME.doorY });
   const [walkingTarget, setWalkingTarget] = useState<WalkAction | null>(null);
@@ -412,6 +477,10 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
     isOpen && Boolean(arrivalMenu),
     750,
     arrivalMenu?.label ?? null
+  );
+  const { guard: guardContacts } = useMenuOpenGuard(
+    isOpen && contactsOpen,
+    750
   );
 
   const petPosRef = useRef<Vec2>(initialPetPos ?? { x: PLAYER_HOME.doorX, y: PLAYER_HOME.doorY });
@@ -447,6 +516,8 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
       pendingActionRef.current = null;
       setWalkingTarget(null);
       setIsWalking(false);
+      setContactsOpen(false);
+      setSelectedResidentId(null);
       return;
     }
     const startPos = initialPetPosRef.current ?? { x: PLAYER_HOME.doorX, y: PLAYER_HOME.doorY };
@@ -458,7 +529,10 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
     setIsWalking(false);
     setSelectedHouse(null);
     setArrivalMenu(null);
-  }, [isOpen]);
+    setContactsOpen(false);
+    setSelectedResidentId(null);
+    onSyncResidentWindows?.();
+  }, [isOpen, onSyncResidentWindows]);
 
   // Cancel any city map walk animation if a shift becomes active
   useEffect(() => {
@@ -747,6 +821,18 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE8DC] text-[#2B2520] text-xs font-semibold whitespace-nowrap hover:bg-[#E5DDD0] cursor-pointer"
           >
             🔬 Laboratório
+          </button>
+          <button
+            type="button"
+            onClick={guard(() => {
+              onSyncResidentWindows?.();
+              setSelectedHouse(null);
+              setArrivalMenu(null);
+              setContactsOpen(true);
+            })}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pink-100 text-pink-950 border border-pink-300 text-xs font-bold whitespace-nowrap hover:bg-pink-200 cursor-pointer"
+          >
+            👥 Vizinhos &amp; Contatos ({residents.length})
           </button>
         </div>
 
@@ -1210,70 +1296,116 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
         </div>
 
         {/* Neighbor House Locked Card Overlay */}
-        {selectedHouse && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center p-4 bg-[#1B1612]/45 backdrop-blur-[1px]"
-            onClick={guardHouseCard((e) => {
-              if (e.target === e.currentTarget) setSelectedHouse(null);
-            })}
-          >
-            <div className="w-full max-w-sm bg-[#FAF7F2] border-2 border-[#DFD5C5] rounded-3xl shadow-2xl p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-11 h-11 rounded-2xl border-2 flex items-center justify-center shrink-0"
-                    style={{
-                      backgroundColor: selectedHouse.facadeColor,
-                      borderColor: selectedHouse.roofColor,
-                    }}
-                  >
-                    {selectedHouse.ownerType === 'friend_slot' ? (
-                      <Users className="w-5 h-5 text-[#2B2520]" />
-                    ) : (
-                      <Home className="w-5 h-5 text-[#2B2520]" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md bg-[#2B2520] text-[#FAF7F2] text-[10px] font-bold">
-                        {selectedHouse.number}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#EFE8DC] text-[#5C5044] text-[10px] font-bold">
-                        {selectedHouse.sizeLabel}
-                      </span>
+        {selectedHouse && (() => {
+          const assignedResident =
+            residents.find((r) => r.futureHomeHouseId === selectedHouse.id) ?? null;
+          const nowDate = new Date();
+          const assignedStatus = assignedResident
+            ? getResidentParkStatus(assignedResident, nowDate)
+            : null;
+          const assignedOnCart =
+            assignedResident !== null &&
+            isVendorOnCartSchedule(assignedResident, nowDate);
+          return (
+            <div
+              className="absolute inset-0 z-20 flex items-center justify-center p-4 bg-[#1B1612]/45 backdrop-blur-[1px]"
+              onClick={guardHouseCard((e) => {
+                if (e.target === e.currentTarget) setSelectedHouse(null);
+              })}
+            >
+              <div className="w-full max-w-sm bg-[#FAF7F2] border-2 border-[#DFD5C5] rounded-3xl shadow-2xl p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-11 h-11 rounded-2xl border-2 flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: selectedHouse.facadeColor,
+                        borderColor: selectedHouse.roofColor,
+                      }}
+                    >
+                      {selectedHouse.ownerType === 'friend_slot' ? (
+                        <Users className="w-5 h-5 text-[#2B2520]" />
+                      ) : (
+                        <Home className="w-5 h-5 text-[#2B2520]" />
+                      )}
                     </div>
-                    <h3 className="font-display font-bold text-base text-[#2B2520] mt-1">
-                      {selectedHouse.label}
-                    </h3>
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-md bg-[#2B2520] text-[#FAF7F2] text-[10px] font-bold">
+                          {selectedHouse.number}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#EFE8DC] text-[#5C5044] text-[10px] font-bold">
+                          {selectedHouse.sizeLabel}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-base text-[#2B2520] mt-1">
+                        {selectedHouse.label}
+                      </h3>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={guardHouseCard(() => setSelectedHouse(null))}
+                    aria-label="Fechar cartão da casa"
+                    className="p-1.5 rounded-xl text-[#6C6054] hover:bg-[#E5DDD0] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
+
+                <p className="text-xs text-[#5C5044] leading-relaxed">{selectedHouse.hint}</p>
+
+                {assignedResident && assignedStatus && (
+                  <div className="rounded-2xl bg-white border border-[#E5DDD0] p-3 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#FAF7F2] border border-[#DFD5C5] flex items-center justify-center shrink-0">
+                        <ResidentPortrait
+                          resident={assignedResident}
+                          isVendorOnDuty={assignedOnCart}
+                          size={42}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#2B2520] truncate">
+                          {assignedResident.name}
+                        </div>
+                        <div className="text-[10.5px] font-semibold text-emerald-800 truncate">
+                          {getRelationshipTierLabel(assignedResident)}
+                        </div>
+                        <div className="text-[10px] text-[#6C6054] truncate">
+                          {getResidentStatusLabel(assignedResident, assignedStatus)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={guardHouseCard(() => {
+                        setSelectedHouse(null);
+                        setSelectedResidentId(assignedResident.id);
+                      })}
+                      className="px-2.5 py-1.5 rounded-xl bg-pink-600 text-white text-[11px] font-bold hover:bg-pink-700 cursor-pointer shrink-0"
+                    >
+                      Ficha / Convidar
+                    </button>
+                  </div>
+                )}
+
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-3 flex items-center gap-2.5 text-xs font-bold text-amber-950">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>🔒 Em breve: visitar vizinhos e amigos</span>
+                </div>
+
                 <button
                   type="button"
                   onClick={guardHouseCard(() => setSelectedHouse(null))}
-                  aria-label="Fechar cartão da casa"
-                  className="p-1.5 rounded-xl text-[#6C6054] hover:bg-[#E5DDD0] cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-bold hover:bg-[#3B332C] cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  Voltar ao Mapa
                 </button>
               </div>
-
-              <p className="text-xs text-[#5C5044] leading-relaxed">{selectedHouse.hint}</p>
-
-              <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-3 flex items-center gap-2.5 text-xs font-bold text-amber-950">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>🔒 Em breve: visitar vizinhos e amigos</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={guardHouseCard(() => setSelectedHouse(null))}
-                className="w-full py-2.5 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-bold hover:bg-[#3B332C] cursor-pointer"
-              >
-                Voltar ao Mapa
-              </button>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Contextual Entrance Menu Overlay upon arrival at any City Location */}
         {arrivalMenu && arrivalMenu.kind !== 'home' && arrivalMenu.kind !== 'house' && (
@@ -1582,7 +1714,141 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
             </div>
           </div>
         )}
+        {/* City Residents & Contacts Directory Overlay */}
+        {contactsOpen && (
+          <div
+            className="absolute inset-0 z-25 flex items-center justify-center p-3 sm:p-5 bg-[#1B1612]/50 backdrop-blur-[1px]"
+            onClick={guardContacts((e) => {
+              if (e.target === e.currentTarget) setContactsOpen(false);
+            })}
+          >
+            <div className="w-full max-w-lg max-h-[84dvh] bg-[#FAF7F2] border-2 border-[#DFD5C5] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#F5EFE6] border-b border-[#E5DDD0] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-pink-600" />
+                  <div>
+                    <h3 className="font-display font-bold text-base text-[#2B2520]">
+                      Vizinhos &amp; Contatos ({residents.length})
+                    </h3>
+                    <p className="text-[11px] text-[#6C6054]">
+                      Veja vínculos, interaja ou convide alguém para Sair / Encontro no Parque!
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={guardContacts(() => setContactsOpen(false))}
+                  aria-label="Fechar contatos"
+                  className="p-1.5 rounded-xl text-[#6C6054] hover:bg-[#E5DDD0] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-2.5">
+                {residents.map((res) => {
+                  const nowDate = new Date();
+                  const st = getResidentParkStatus(res, nowDate);
+                  const onCart = st === 'at_cart' && isVendorOnCartSchedule(res, nowDate);
+                  const bonds = getComplementaryBonds(res);
+                  const houseMeta = CITY_HOUSES.find((h) => h.id === res.futureHomeHouseId);
+                  return (
+                    <div
+                      key={res.id}
+                      className="p-3 rounded-2xl bg-white border border-[#E5DDD0] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[#DFD5C5] flex items-center justify-center shrink-0">
+                          <ResidentPortrait
+                            resident={res}
+                            isVendorOnDuty={onCart}
+                            size={46}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-sm text-[#2B2520]">{res.name}</span>
+                            <span className="text-[10.5px] font-semibold text-emerald-800">
+                              {getRelationshipTierLabel(res)}
+                            </span>
+                            {houseMeta && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#EFE8DC] text-[#5C5044] text-[9.5px] font-semibold">
+                                🏠 {houseMeta.number}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#6C6054] truncate">
+                            {getResidentStatusLabel(res, st)}
+                          </p>
+                          <div className="text-[10px] text-[#7A6E61] mt-0.5 flex flex-wrap gap-2">
+                            <span>💛 Amiz: {res.relationship.friendship}</span>
+                            <span>💘 Rom: {res.relationship.romance}</span>
+                            <span>💢 Atrito: {res.relationship.hostility}</span>
+                            {bonds.map((b) => (
+                              <span key={b.id} className="font-bold text-[#2B2520]">
+                                {b.emoji} {b.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={guardContacts(() => {
+                          setSelectedResidentId(res.id);
+                        })}
+                        className="px-3 py-2 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-bold hover:bg-[#3D352E] cursor-pointer shrink-0"
+                      >
+                        Abrir Ficha
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Resident Relationship Sheet opened from Contacts or Neighbor House */}
+      {(() => {
+        const activeRes = selectedResidentId
+          ? residents.find((r) => r.id === selectedResidentId) ?? null
+          : null;
+        const activeStatus = activeRes
+          ? getResidentParkStatus(activeRes, new Date())
+          : null;
+        return (
+          <ParkResidentModal
+            isOpen={Boolean(activeRes)}
+            mode="resident"
+            resident={activeRes}
+            status={activeStatus}
+            initialShowMenu={false}
+            petName={petName}
+            coins={coins}
+            isWorking={isWorking}
+            houseTier={houseTier}
+            adultMode={adultMode}
+            isOnOutingWithThisResident={
+              Boolean(activeOutingResidentId && activeRes?.id === activeOutingResidentId)
+            }
+            onClose={() => setSelectedResidentId(null)}
+            onGreet={onGreetResident}
+            onSocialAction={onSocialAction}
+            onInviteOuting={(residentId, mode) => {
+              const res = onInviteOuting(residentId, mode);
+              if (res.ok) {
+                setSelectedResidentId(null);
+                setContactsOpen(false);
+              }
+              return res;
+            }}
+            onBuyIceCream={onBuyIceCream}
+          />
+        );
+      })()}
 
       <span className="sr-only">{hasFishingKit ? 'pesca' : ''}</span>
     </div>

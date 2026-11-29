@@ -1,13 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home, MapPin, Trees } from 'lucide-react';
+import { CalendarHeart, Home, MapPin, Trees, Users, X } from 'lucide-react';
 import type {
+  ActiveParkOuting,
   CityResident,
+  CityResidentSocialActionId,
+  CityResidentSocialTone,
+  HouseTier,
   IceCreamMenuItem,
+  ParkOutingActivityId,
+  ParkOutingMode,
   PetAppearance,
   ResidentLocationStatus,
 } from '../types/game';
 import {
+  getComplementaryBonds,
+  getRelationshipTierLabel,
   getResidentParkStatus,
+  getResidentStatusLabel,
   isVendorOnCartSchedule,
   WEEKDAY_SHORT_PT,
 } from '../services/cityResidents';
@@ -17,7 +26,7 @@ import {
   type PetMoodEmotion,
 } from '../world/canvasRenderer';
 import { useMenuOpenGuard } from '../hooks/useMenuOpenGuard';
-import { ParkResidentModal } from './ParkResidentModal';
+import { ParkResidentModal, ResidentPortrait } from './ParkResidentModal';
 
 export type ParkHotspotId =
   | 'bench_west'
@@ -175,12 +184,39 @@ interface ParkSceneProps {
   coins: number;
   hasFishingKit: boolean;
   isWorking: boolean;
+  houseTier: HouseTier;
+  adultMode: boolean;
   residents: CityResident[];
+  activeOuting: ActiveParkOuting | null;
   onSyncResidentWindows?: () => void;
   onGreetResident: (residentId: string) => {
     ok: boolean;
     speechLine: string;
     firstContact: boolean;
+  };
+  onSocialAction: (
+    residentId: string,
+    actionId: CityResidentSocialActionId
+  ) => {
+    ok: boolean;
+    message: string;
+    speechLine: string;
+    tone: CityResidentSocialTone;
+  };
+  onInviteOuting: (
+    residentId: string,
+    mode: ParkOutingMode
+  ) => {
+    ok: boolean;
+    message: string;
+  };
+  onOutingActivity: (activity: ParkOutingActivityId) => {
+    ok: boolean;
+    message: string;
+  };
+  onFinishOuting: () => {
+    ok: boolean;
+    message: string;
   };
   onBuyIceCream: (
     residentId: string,
@@ -207,9 +243,16 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   coins,
   hasFishingKit,
   isWorking,
+  houseTier,
+  adultMode,
   residents,
+  activeOuting,
   onSyncResidentWindows,
   onGreetResident,
+  onSocialAction,
+  onInviteOuting,
+  onOutingActivity,
+  onFinishOuting,
   onBuyIceCream,
   onBackHome,
   onOpenCityMap,
@@ -221,6 +264,7 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [selectedHotspot, setSelectedHotspot] = useState<ParkHotspotId>('bridge_lake');
   const [parkNotice, setParkNotice] = useState<{ text: string; color: string } | null>(null);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const [modalState, setModalState] = useState<{
     open: boolean;
     mode: 'resident' | 'cart_closed';
@@ -231,6 +275,7 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   const noticeTimerRef = useRef<number | null>(null);
   const { guard: guardNav } = useMenuOpenGuard(true, 750);
   const { guard: guardHotspot } = useMenuOpenGuard(true, 750, selectedHotspot);
+  const { guard: guardDirectory } = useMenuOpenGuard(directoryOpen, 750);
 
   useEffect(() => {
     onSyncResidentWindows?.();
@@ -256,12 +301,24 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
   );
   const vendorOnCart = Boolean(
     vendorResident &&
+      activeOuting?.residentId !== vendorResident.id &&
       isVendorOnCartSchedule(vendorResident, new Date(clockTick))
+  );
+  const activeOutingResident = useMemo(
+    () =>
+      activeOuting
+        ? residents.find((r) => r.id === activeOuting.residentId) ?? null
+        : null,
+    [residents, activeOuting]
   );
   const strollingResidents = useMemo(
     () =>
-      residents.filter((r) => residentStatuses.get(r.id) === 'strolling_park'),
-    [residents, residentStatuses]
+      residents.filter(
+        (r) =>
+          residentStatuses.get(r.id) === 'strolling_park' &&
+          r.id !== activeOuting?.residentId
+      ),
+    [residents, residentStatuses, activeOuting?.residentId]
   );
 
   const strollStateRef = useRef<
@@ -304,6 +361,15 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     startCamY: 380,
   });
 
+  const companionPosRef = useRef({
+    x: 518,
+    y: 528,
+    walkCycle: 0,
+    isMoving: false,
+    lookX: 0.3,
+    lookY: 0.35,
+  });
+
   const propsRef = useRef({
     petName,
     appearance,
@@ -313,6 +379,8 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     vendorResident,
     vendorOnCart,
     strollingResidents,
+    activeOuting,
+    activeOutingResident,
     selectedResidentId: modalState.open ? modalState.residentId : null,
   });
   propsRef.current = {
@@ -324,6 +392,8 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
     vendorResident,
     vendorOnCart,
     strollingResidents,
+    activeOuting,
+    activeOutingResident,
     selectedResidentId: modalState.open ? modalState.residentId : null,
   };
 
@@ -428,6 +498,28 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
           }
         }
       });
+
+      // Companion resident walking alongside Pitoco during an active outing/date
+      if (propsRef.current.activeOutingResident) {
+        const comp = companionPosRef.current;
+        const targetPt = clampWalkTarget(pet.x - 42, pet.y + 4);
+        const cdx = targetPt.x - comp.x;
+        const cdy = targetPt.y - comp.y;
+        const cdist = Math.hypot(cdx, cdy);
+        if (cdist > 6) {
+          const step = Math.min(cdist, 128 * dt);
+          comp.x += (cdx / cdist) * step;
+          comp.y += (cdy / cdist) * step;
+          comp.walkCycle += dt * 7.0;
+          comp.isMoving = true;
+          comp.lookX = (cdx / cdist) * 0.7;
+          comp.lookY = Math.max(0.15, (cdy / cdist) * 0.45);
+        } else {
+          comp.isMoving = false;
+          comp.lookX = 0.25;
+          comp.lookY = 0.35;
+        }
+      }
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -846,6 +938,46 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
             ctx.restore();
           }
 
+          // Active Outing / Date Companion beside Pitoco
+          const outingComp = propsRef.current.activeOutingResident;
+          const outingState = propsRef.current.activeOuting;
+          if (outingComp && outingState) {
+            const comp = companionPosRef.current;
+            const isDate = outingState.mode === 'date';
+            drawPetResident({
+              ctx,
+              x: comp.x,
+              y: comp.y,
+              appearance: outingComp.appearance,
+              isVendorOnDuty: false,
+              timeSec,
+              walkCycle: comp.walkCycle,
+              isMoving: comp.isMoving,
+              scale: 1,
+              isHighlighted: true,
+              highlightColor: isDate ? '#EC4899' : '#059669',
+              lookX: comp.lookX,
+              lookY: comp.lookY,
+            });
+
+            ctx.save();
+            ctx.font = '700 10.5px sans-serif';
+            const compTag = `${isDate ? '💘' : '🎉'} ${outingComp.name}`;
+            const cw = ctx.measureText(compTag).width + 14;
+            ctx.fillStyle = 'rgba(255, 253, 249, 0.94)';
+            ctx.strokeStyle = isDate ? '#EC4899' : '#10B981';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(comp.x - cw / 2, comp.y - 54, cw, 18, 8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = isDate ? '#9D174D' : '#065F46';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(compTag, comp.x, comp.y - 45);
+            ctx.restore();
+          }
+
           // Pet Character (if not working away)
           if (!isWorking) {
             const blink = timeSec % 4.2 > 4.05;
@@ -1004,6 +1136,15 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
 
     const world = clientToWorld(e.clientX, e.clientY);
 
+    // 0. Check click on active outing companion first
+    if (activeOutingResident) {
+      const comp = companionPosRef.current;
+      if (Math.hypot(world.x - comp.x, world.y - comp.y) <= 34) {
+        openResidentModal(activeOutingResident.id, false);
+        return;
+      }
+    }
+
     // 1. Check click on strolling residents first
     for (const stroller of strollingResidents) {
       const st = strollStateRef.current[stroller.id];
@@ -1082,7 +1223,15 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-2 flex-wrap justify-end">
+          <button
+            type="button"
+            onClick={guardNav(() => setDirectoryOpen((prev) => !prev))}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#FAF7F2]/95 border border-[#DFD5C5] text-[#2B2520] text-xs font-bold shadow-md hover:bg-[#F5EFE6] cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5 text-pink-600" />
+            👥 Moradores ({residents.length})
+          </button>
           <button
             type="button"
             onClick={guardNav(onOpenCityMap)}
@@ -1102,9 +1251,89 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
         </div>
       </div>
 
+      {/* Active Outing / Date Bar */}
+      {activeOuting && activeOutingResident && (
+        <div className="pointer-events-none fixed top-14 sm:top-16 inset-x-0 z-20 flex justify-center px-3">
+          <div className="pointer-events-auto max-w-2xl w-full bg-[#FAF7F2]/96 backdrop-blur-md border-2 border-pink-300 rounded-2xl px-3.5 py-2.5 shadow-xl flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <CalendarHeart
+                className={`w-4 h-4 shrink-0 ${
+                  activeOuting.mode === 'date' ? 'text-pink-600' : 'text-emerald-700'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#2B2520] truncate">
+                  {activeOuting.mode === 'date'
+                    ? `💘 Encontro Romântico com ${activeOutingResident.name}`
+                    : `🎉 Rolê no Parque com ${activeOutingResident.name}`}
+                </div>
+                <div className="text-[10.5px] text-[#6C6054]">
+                  Atividades feitas: {activeOuting.activitiesDone.length}/3 · Toque para curtir juntos!
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={guardNav(() => {
+                  walkPetTo(392, 536, false);
+                  const res = onOutingActivity('ice_cream');
+                  showNotice(res.message, res.ok ? '#DB2777' : '#B45309');
+                })}
+                className="px-2.5 py-1.5 rounded-xl bg-pink-600 text-white text-[11px] font-bold hover:bg-pink-700 disabled:opacity-50 cursor-pointer"
+              >
+                🍦 Tomar Sorvete Juntos
+              </button>
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={guardNav(() => {
+                  setSelectedHotspot('green_trail');
+                  walkPetTo(560, 162, false);
+                  const res = onOutingActivity('trail_bridge');
+                  showNotice(res.message, res.ok ? '#047857' : '#B45309');
+                })}
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-700 text-white text-[11px] font-bold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+              >
+                🌳 Trilha / Ponte
+              </button>
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={guardNav(() => {
+                  setSelectedHotspot('bench_west');
+                  walkPetTo(270, 386, true);
+                  const res = onOutingActivity('benches');
+                  showNotice(res.message, res.ok ? '#B45309' : '#B45309');
+                })}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+              >
+                🪑 Bancos
+              </button>
+              <button
+                type="button"
+                onClick={guardNav(() => {
+                  const res = onFinishOuting();
+                  showNotice(res.message, '#047857');
+                })}
+                className="px-2.5 py-1.5 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-[11px] font-bold hover:bg-[#3E352D] cursor-pointer"
+              >
+                👋 Encerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Park Floating Notice Toast */}
       {parkNotice && (
-        <div className="pointer-events-none fixed top-16 inset-x-0 z-20 flex justify-center px-4">
+        <div
+          className={`pointer-events-none fixed inset-x-0 z-25 flex justify-center px-4 ${
+            activeOuting ? 'top-36 sm:top-32' : 'top-16'
+          }`}
+        >
           <div
             className="px-4 py-2 rounded-2xl bg-[#FAF7F2]/96 border border-[#DFD5C5] shadow-lg text-xs font-bold"
             style={{ color: parkNotice.color }}
@@ -1270,6 +1499,95 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
         </div>
       </div>
 
+      {/* Directory Modal for all 3 City Residents */}
+      {directoryOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-[#1B1612]/60 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Moradores da Cidade"
+          onClick={guardDirectory((e) => {
+            if (e.target === e.currentTarget) setDirectoryOpen(false);
+          })}
+        >
+          <div className="w-full max-w-lg max-h-[85dvh] bg-[#FAF7F2] border border-[#DFD5C5] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#F5EFE6] border-b border-[#E5DDD0] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-pink-600" />
+                <h2 className="font-display font-bold text-base text-[#2B2520]">
+                  Moradores do Bairro ({residents.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={guardDirectory(() => setDirectoryOpen(false))}
+                aria-label="Fechar moradores"
+                className="p-1.5 rounded-xl text-[#6C6054] hover:bg-[#E5DDD0] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              {residents.map((res) => {
+                const st = residentStatuses.get(res.id) ?? 'at_home';
+                const bonds = getComplementaryBonds(res);
+                const onCart = st === 'at_cart' && res.role === 'sorveteiro';
+                return (
+                  <div
+                    key={res.id}
+                    className="p-3 rounded-2xl bg-white border border-[#E5DDD0] flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[#DFD5C5] flex items-center justify-center shrink-0">
+                        <ResidentPortrait
+                          resident={res}
+                          isVendorOnDuty={onCart}
+                          size={46}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-sm text-[#2B2520]">
+                            {res.name}
+                          </span>
+                          <span className="text-[10.5px] font-semibold text-emerald-800">
+                            {getRelationshipTierLabel(res)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#6C6054] truncate">
+                          {getResidentStatusLabel(res, st)}
+                        </p>
+                        <div className="text-[10px] text-[#7A6E61] mt-0.5 flex flex-wrap gap-2">
+                          <span>💛 Amiz: {res.relationship.friendship}</span>
+                          <span>💘 Rom: {res.relationship.romance}</span>
+                          <span>💢 Atrito: {res.relationship.hostility}</span>
+                          {bonds.map((b) => (
+                            <span key={b.id} className="font-bold text-[#2B2520]">
+                              {b.emoji} {b.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={guardDirectory(() => {
+                        setDirectoryOpen(false);
+                        openResidentModal(res.id, false);
+                      })}
+                      className="px-3 py-2 rounded-xl bg-[#2B2520] text-[#FAF7F2] text-xs font-bold hover:bg-[#3D352E] cursor-pointer shrink-0"
+                    >
+                      Abrir Ficha
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       <ParkResidentModal
         isOpen={modalState.open}
         mode={modalState.mode}
@@ -1283,10 +1601,27 @@ export const ParkScene: React.FC<ParkSceneProps> = ({
         petName={petName}
         coins={coins}
         isWorking={isWorking}
+        houseTier={houseTier}
+        adultMode={adultMode}
+        isOnOutingWithThisResident={
+          Boolean(activeOuting && modalState.residentId === activeOuting.residentId)
+        }
         onClose={() =>
           setModalState((prev) => ({ ...prev, open: false }))
         }
         onGreet={onGreetResident}
+        onSocialAction={onSocialAction}
+        onInviteOuting={(residentId, inviteMode) => {
+          const res = onInviteOuting(residentId, inviteMode);
+          if (res.ok) {
+            setModalState((prev) => ({ ...prev, open: false }));
+            showNotice(
+              res.message,
+              inviteMode === 'date' ? '#DB2777' : '#047857'
+            );
+          }
+          return res;
+        }}
         onBuyIceCream={onBuyIceCream}
       />
     </div>
